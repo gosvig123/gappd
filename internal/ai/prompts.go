@@ -128,25 +128,6 @@ Rules:
 - Do not invent facts not present in the input
 %s`
 
-const stage3System = `You are a meeting-notes editor. Rewrite notes to be clearer, more actionable, and faithful to the extracted data.
-Keep this markdown format:
-## Meeting Title
-### Summary
-### Key Topics
-### Decisions
-### Action Items
-### Open Questions
-Rules:
-- Apply feedback when provided
-- Improve wording, grouping, and missing emphasis
-- Keep action items as one flat checklist without You/Other/person subheadings
-- Keep due dates only when actual dates are known; never write unknown or unspecified due dates
-- Keep Key Topics, Decisions, Action Items, and Open Questions as exact projections of Extracted Data
-- Mark rejected decisions as rejected options and tentative decisions as tentative plans
-- Do not turn exploratory discussion into decisions
-- Do not invent facts not present in extracted data or current notes
-%s`
-
 func Stage1Prompt(transcript, language string) (string, string) {
 	system := fmt.Sprintf(stage1System, extractionSchema, languageRule(language))
 	return system, transcript
@@ -167,14 +148,6 @@ func Stage1RefinePrompt(extraction, relevance, language string) (string, string)
 		user += fmt.Sprintf("\n\n## User Relevance Guidance\n%s", relevance)
 	}
 	return system, user
-}
-
-func Stage3Prompt(extraction string, draft string, feedback string, language string) (string, string) {
-	user := fmt.Sprintf("## Extracted Data\n%s\n\n## Current Notes\n%s", extraction, draft)
-	if feedback != "" {
-		user += fmt.Sprintf("\n\n## Feedback\n%s", feedback)
-	}
-	return fmt.Sprintf(stage3System, languageRule(language)), user
 }
 
 func languageRule(language string) string {
