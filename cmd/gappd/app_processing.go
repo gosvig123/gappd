@@ -76,7 +76,7 @@ func runProcessingDrain(capability meetingprocessing.Capability) error {
 	if err != nil {
 		return err
 	}
-	service := newMeetingProcessingService(store, pipeline, recordingOutputQuiet)
+	service := newMeetingProcessingService(store, pipeline)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	result, err := service.Drain(ctx, capability)

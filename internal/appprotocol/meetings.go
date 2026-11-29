@@ -97,10 +97,6 @@ func DocumentStamp(meeting db.Meeting) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-func BuildMeetingDetail(meeting db.Meeting, segments []db.Segment) MeetingDetail {
-	return buildMeetingDetail(meeting, segments, transcriptText(meeting, segments))
-}
-
 func BuildAppMeetingDetail(meeting db.Meeting, segments []db.Segment) MeetingDetail {
 	return buildMeetingDetail(meeting, segments, appTranscriptText(meeting, segments))
 }

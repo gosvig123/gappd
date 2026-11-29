@@ -12,6 +12,7 @@ import (
 	"github.com/gappd-dev/gappd/internal/meetinglang"
 	"github.com/gappd-dev/gappd/internal/meetinglifecycle"
 	"github.com/gappd-dev/gappd/internal/meetingprocessing"
+	"github.com/gappd-dev/gappd/internal/recording"
 	"github.com/spf13/cobra"
 )
 
@@ -81,7 +82,7 @@ func appRecordStartCmd() *cobra.Command {
 		Use:   "start",
 		Short: "Start a recording for the desktop app",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runListen(deviceIdx, title, titleSource, capture.CaptureMode(mode), language, &speakerLabelsEnabled, true, screenVideoEnabled)
+			return runRecording(recording.Request{DeviceIdx: deviceIdx, Title: title, TitleSource: titleSource, Mode: capture.CaptureMode(mode), Language: language, SpeakerLabelsEnabled: &speakerLabelsEnabled, ScreenVideoEnabled: screenVideoEnabled})
 		},
 	}
 	cmd.Flags().IntVar(&deviceIdx, "device", 0, "Audio device index")

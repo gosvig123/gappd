@@ -47,11 +47,6 @@ func TranscribeFile(ctx context.Context, audioPath, locale string) ([]Segment, e
 	return parseAppleSpeechJSON(out)
 }
 
-func PrepareSpeechAsset(ctx context.Context) error {
-	_, err := runAppleSpeech(ctx, "--prepare", speechLocale())
-	return err
-}
-
 func speechLocaleOr(locale string) string {
 	if locale != "" {
 		return locale

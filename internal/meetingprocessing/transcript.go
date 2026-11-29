@@ -59,15 +59,12 @@ func (s Service) transcribeSource(ctx context.Context, src audioartifact.Source,
 }
 
 func (s Service) skipMissingAudio(src audioartifact.Source) ([]db.Segment, error) {
-	s.report().TranscriptionSkipped(src.Path)
 	return nil, errMissingAudio
 }
 
 func (s Service) transcribeAs(ctx context.Context, src audioartifact.Source, language string) ([]transcribe.Segment, error) {
-	s.report().Transcribing(src.Speaker)
 	segs, err := s.transcriber().Transcribe(ctx, src.Path, meetinglang.Normalize(language))
 	if err != nil {
-		s.report().TranscriptionFailed(src.Speaker, err)
 		return nil, err
 	}
 	return segmentsWithSpeaker(segs, src.Speaker), nil

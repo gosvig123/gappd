@@ -12,7 +12,3 @@ func EncodeExtraction(extraction *Extraction) (string, error) {
 	}
 	return string(data), nil
 }
-
-func DecodeExtractionJSON(value string) (*Extraction, error) {
-	return parseExtraction(json.RawMessage(value))
-}
