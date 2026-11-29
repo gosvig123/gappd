@@ -15,23 +15,25 @@ import (
 	"github.com/gappd-dev/gappd/internal/transcribe"
 )
 
-type recordingOutput int
-
-const (
-	recordingOutputConsole recordingOutput = iota
-	recordingOutputEvents
-	recordingOutputQuiet
-)
-
-func newMeetingProcessingService(store *db.DB, pipeline *ai.Pipeline, output recordingOutput) meetingprocessing.Service {
-	service := meetingprocessing.Service{Store: store, Lifecycle: meetinglifecycle.New(store), Pipeline: pipeline}
-	if output == recordingOutputConsole {
-		service.Reporter = meetingprocessing.NewConsoleReporter(os.Stdout, os.Stderr)
-	}
-	return service
+func newMeetingProcessingService(store *db.DB, pipeline *ai.Pipeline) meetingprocessing.Service {
+	return meetingprocessing.Service{Store: store, Lifecycle: meetinglifecycle.New(store), Pipeline: pipeline}
 }
 
-func newRecordingWorkflowService(store *db.DB, output recordingOutput, suppressProcessingFailure bool) (recording.Service, error) {
+// runRecording records one Meeting for the desktop app and writes recording events to stdout.
+func runRecording(req recording.Request) error {
+	_, store, err := loadStore()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	service, err := newRecordingWorkflowService(store)
+	if err != nil {
+		return err
+	}
+	return service.Run(req)
+}
+
+func newRecordingWorkflowService(store *db.DB) (recording.Service, error) {
 	lifecycle := meetinglifecycle.New(store)
 	liveTranscript := livetranscript.New(store, lifecycle, livetranscript.TranscriberFunc(transcribe.TranscribeFile))
 	service := recording.New(lifecycle, liveTranscript)
@@ -43,8 +45,6 @@ func newRecordingWorkflowService(store *db.DB, output recordingOutput, suppressP
 	}
 	service.BaseDir = baseDir
 	service.Store = store
-	if output == recordingOutputEvents {
-		service.Events = appprotocol.NewRecordingEventEmitter(os.Stdout, suppressProcessingFailure)
-	}
+	service.Events = appprotocol.NewRecordingEventEmitter(os.Stdout, true)
 	return service, nil
 }

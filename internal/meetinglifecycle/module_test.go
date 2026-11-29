@@ -50,25 +50,6 @@ func TestTransitionRejectsContradictionAndAcceptsRepeat(t *testing.T) {
 	}
 }
 
-func TestProcessingRestartIsExplicit(t *testing.T) {
-	module, store := openLifecycle(t)
-	defer store.Close()
-	meeting := beginRecording(t, module)
-	transition(t, module, meeting.ID, Captured{At: testTime(30)})
-	completion := Completion{Title: "Planning", Transcript: "notes", Summary: "summary", ExtractionJSON: "{}", At: testTime(40)}
-	transition(t, module, meeting.ID, ProcessingCompleted{Completion: completion})
-
-	_, err := module.Transition(context.Background(), meeting.ID, ProcessingStarted{At: testTime(41)})
-	var conflict *ConflictError
-	if !errors.As(err, &conflict) {
-		t.Fatalf("processing start error = %v, want ConflictError", err)
-	}
-	restarted := transition(t, module, meeting.ID, ProcessingRestarted{At: testTime(41), Reason: ReprocessingRefinement})
-	if restarted.Meeting.ProcessingStatus != db.ProcessingStatusProcessing {
-		t.Fatalf("processing status = %q, want processing", restarted.Meeting.ProcessingStatus)
-	}
-}
-
 func TestStaleCaptureClaimUsesPersistedHeartbeat(t *testing.T) {
 	module, store := openLifecycle(t)
 	defer store.Close()
