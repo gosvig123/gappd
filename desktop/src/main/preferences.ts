@@ -24,6 +24,6 @@ export function readPreferencesLocked<T>(action: (current: PreferencesReadResult
   return currentStore().readLocked(action)
 }
 
-export function updatePreferences(mutate: (current: PreferencesDocument) => PreferencesDocument, options?: { strict?: boolean }): PreferencesDocument {
-  return currentStore().update(mutate, options)
+export function updatePreferences(mutate: (current: PreferencesDocument) => PreferencesDocument): PreferencesDocument {
+  return currentStore().update(mutate)
 }

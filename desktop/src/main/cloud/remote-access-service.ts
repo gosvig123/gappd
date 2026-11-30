@@ -45,7 +45,7 @@ function writeState(change: { enabled?: boolean; lastUsed?: LastUsed }): void {
   updatePreferences((current) => ({
     ...current,
     remoteAccess: { enabled: current.remoteAccess?.enabled === true, lastUsed: sanitizeLastUsed(current.remoteAccess?.lastUsed), ...change },
-  }), { strict: true })
+  }))
 }
 
 function readEnabled(): boolean {
