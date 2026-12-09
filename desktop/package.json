@@ -15,6 +15,7 @@
     "build:electron": "tsup --config tsup.config.ts",
     "test": "node --experimental-strip-types --test 'src/**/*.test.ts' 'scripts/*.test.cjs'",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
     "preflight:macos": "node ./scripts/preflight-macos.mjs",
     "native:prepare": "node ./scripts/ensure-native-artifacts.mjs",
     "prepare:llamacpp": "node ./scripts/prepare-llamacpp-bundle.mjs",
@@ -29,6 +30,7 @@
     "electron-updater": "^6.8.9"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@fontsource/hanken-grotesk": "^5.2.8",
     "@fontsource/jetbrains-mono": "^5.2.8",
     "@fontsource/newsreader": "^5.2.10",

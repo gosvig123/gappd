@@ -12,7 +12,7 @@ import './setup-checklist.css'
 
 const MODEL_SIZE = `${(MANAGED_LLAMACPP_MODEL_ARTIFACT.size / 1e9).toFixed(1)} GB`
 
-export type NotesChoice = { installs: AgentInstall[] | null; finding: boolean; busy: AgentId | null; error: string | null; saved: AIProviderStatus | null; useAgent(install: AgentInstall): void; recheck(): void }
+export type NotesChoice = { installs: AgentInstall[] | null; finding: boolean; busy: AgentId | null; error: string | null; saved: AIProviderStatus | null; chooseAgent(install: AgentInstall): void; recheck(): void }
 
 /** Finds the installed agents while the choice is open and saves one with one click. */
 export function useNotesChoice(open: boolean): NotesChoice {
@@ -20,7 +20,7 @@ export function useNotesChoice(open: boolean): NotesChoice {
   const [busy, setBusy] = useState<AgentId | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<AIProviderStatus | null>(null)
-  const useAgent = (install: AgentInstall) => {
+  const chooseAgent = (install: AgentInstall) => {
     if (!install.executable) return
     setBusy(install.agent); setError(null)
     window.gappd.aiProvider.configureAgent({ agent: install.agent, executable: install.executable, model: '', reasoningEffort: '' })
@@ -28,7 +28,7 @@ export function useNotesChoice(open: boolean): NotesChoice {
       .catch((cause) => setError(`Gappd could not use ${agentInfo(install.agent).name}. ${errorText(cause)}`))
       .finally(() => setBusy(null))
   }
-  return { installs: found.installs, finding: found.checking, busy, error, saved, useAgent, recheck: found.recheck }
+  return { installs: found.installs, finding: found.checking, busy, error, saved, chooseAgent, recheck: found.recheck }
 }
 
 /**
@@ -58,7 +58,7 @@ export function NotesChoicePanel({ view, choice }: { view: AppView; choice: Note
     const info = agentInfo(item.agent)
     return <NotesOption key={item.agent} title={info.name} points={item.signedIn ? [info.account, info.sendsTo] : [`Found ${info.name}, but it is not signed in.`, `${info.signIn}, then come back.`]}>
       {item.signedIn
-        ? <Button variant={variant} disabled={busy} onClick={() => choice.useAgent(item)}>{choice.busy === item.agent ? `Checking ${info.name}…` : `Use ${info.name}`}</Button>
+        ? <Button variant={variant} disabled={busy} onClick={() => choice.chooseAgent(item)}>{choice.busy === item.agent ? `Checking ${info.name}…` : `Use ${info.name}`}</Button>
         : <Button aria-label={`Check ${info.name} sign-in again`} disabled={choice.finding} onClick={choice.recheck}>{choice.finding ? 'Checking…' : 'Check again'}</Button>}
     </NotesOption>
   }

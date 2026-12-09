@@ -16,6 +16,7 @@ function dashboardFixture() {
     './use-dynamic-refresh': { useDynamicRefresh: () => {} }, './use-guarded-effect': { useGuardedEffect: () => {} },
     './use-meeting-recording-workflow': { useMeetingRecordingWorkflow: () => ({ actions: {}, recording: {} }) },
   }, { window: { gappd: { meetings: { list: () => list(), show: (id: string) => read(id) } } }, console })
+  // biome-ignore lint/correctness/useHookAtTopLevel: the test runs the hook against a fake React.
   const view = module.useDashboardData(true)
   return { actions: view.actions, state: () => state, unmount: () => cleanup.forEach(fn => fn()),
     read: (next: typeof read) => { read = next }, list: (next: typeof list) => { list = next } }

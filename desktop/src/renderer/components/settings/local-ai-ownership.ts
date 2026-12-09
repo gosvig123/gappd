@@ -1,5 +1,6 @@
 import type { OwnershipConflict } from '../../../shared/contracts'
-import { MANAGED_LLAMACPP_PORT } from '../../../shared/managed-local-ai'
+// @ts-ignore Node type stripping requires explicit TypeScript extension.
+import { MANAGED_LLAMACPP_PORT } from '../../../shared/managed-local-ai.ts'
 
 export type LocalAIOwnershipHelp = {
   summary?: string

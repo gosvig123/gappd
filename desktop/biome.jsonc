@@ -1,0 +1,27 @@
+// Lint only: the formatter stays off so existing code keeps its style.
+{
+  "files": { "includes": ["src/**", "scripts/**", "!src/shared/generated"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      // shortcut: these warn instead of fail because existing code breaks them; make them errors after a cleanup pass.
+      "a11y": "warn",
+      // House style returns a void call to end a function early.
+      "correctness": { "useExhaustiveDependencies": "warn", "noVoidTypeReturn": "off" },
+      "suspicious": {
+        // House rule: Node type stripping needs `@ts-ignore` above `.ts` imports.
+        "noTsIgnore": "off",
+        // Output sanitizers match control characters on purpose.
+        "noControlCharactersInRegex": "off",
+        "noArrayIndexKey": "off",
+        "useIterableCallbackReturn": "off",
+        "noExplicitAny": "off"
+      },
+      "style": { "noNonNullAssertion": "off", "noDescendingSpecificity": "off" },
+      "complexity": { "noImportantStyles": "off" }
+    }
+  }
+}
