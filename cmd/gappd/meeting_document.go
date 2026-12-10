@@ -53,11 +53,6 @@ func meetingDocumentCmd() *cobra.Command {
 	return cmd
 }
 
-func exportMeetingDocument(store *db.DB, id string, revision int) ([]byte, error) {
-	data, _, _, err := exportMeetingDocumentWithStamp(context.Background(), store, id, revision)
-	return data, err
-}
-
 func exportMeetingDocumentWithStamp(ctx context.Context, store *db.DB, id string, revision int) ([]byte, string, string, error) {
 	meeting, segments, err := store.GetMeetingWithSegments(ctx, id)
 	if err != nil {

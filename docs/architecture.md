@@ -43,7 +43,7 @@ Integrations are grouped in subfolders: `cloud/` (account authorization and Clou
 
 ### Go meeting engine
 
-`cmd/gappd` contains human commands and the machine-readable `gappd app ...` protocol used by Electron. Core behavior lives under `internal/`:
+`cmd/gappd` contains the machine-readable `gappd app ...` protocol used by Electron, the `gappd mcp` server, and the `meeting-document` and `selected-fixture` commands. It has no human recording commands: record from the desktop app. Core behavior lives under `internal/`:
 
 - `recording`: recording workflow and capture events;
 - `capture`: Swift capture-helper process boundary;

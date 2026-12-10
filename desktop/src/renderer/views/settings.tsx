@@ -4,7 +4,6 @@ import '../components/settings/local-ai.css'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { StartupSettings } from '../../shared/ipc-contract'
 import { Button, Card, cx, StatusPill } from '../components/ui'
-import { TRANSCRIPTION_LANGUAGES } from '../../shared/transcription-languages'
 import { AlertCircleIcon, InfoIcon, RefreshIcon } from '../components/icons'
 import { runtimeErrorView, runtimeOperationLabel, runtimeStatusTone, type ManagedRuntimeSnapshot } from '../components/settings/managed-runtime-contract'
 import { SettingsLayout } from '../components/settings/layout'
@@ -20,8 +19,6 @@ import type { GoogleCalendarController } from '../hooks/use-google-calendar'
 
 type SettingsViewProps = {
   initialCategory?: string
-  language: string
-  onLanguageChange: (language: string) => void
   theme: ThemeName
   onThemeChange: (theme: ThemeName) => void
   localAI: { status: ManagedRuntimeSnapshot | null; loading: boolean; busy: boolean; onRepair: () => void }
@@ -30,10 +27,10 @@ type SettingsViewProps = {
 }
 
 
-export function SettingsView({ language, onLanguageChange, theme, onThemeChange, localAI, calendar, developerDebugEnabled, initialCategory }: SettingsViewProps) {
+export function SettingsView({ theme, onThemeChange, localAI, calendar, developerDebugEnabled, initialCategory }: SettingsViewProps) {
   const categories = [
     { label: 'General', content: <><AppearancePanel theme={theme} onThemeChange={onThemeChange} /><StartupPanel /><UsagePanel /><ErrorReportsPanel /></> },
-    { label: 'Meeting processing', content: <><NotesProviderPanel runtime={localAI.status} onRepair={localAI.onRepair} /><AppleSpeechPanel language={language} onLanguageChange={onLanguageChange} /></> },
+    { label: 'Meeting processing', content: <NotesProviderPanel runtime={localAI.status} onRepair={localAI.onRepair} /> },
     { label: 'Connections', content: <><ConnectAIPanel /><GoogleCalendarPanel calendar={calendar} /><MeetingUploadPanel /></> },
   ]
   if (developerDebugEnabled) categories.push({ label: 'Developer Debug', content: <LocalAIDebug {...localAI} /> })
@@ -64,13 +61,13 @@ function StartupPanel() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => loadStartupSettings(setSettings, setError), [])
-  const update = async (enabled: boolean, setting: 'login' | 'speakers' | 'agenda' = 'login') => {
+  const update = async (enabled: boolean, setting: 'login' | 'speakers' | 'agenda' | 'reminders' = 'login') => {
     setBusy(true); setError(null)
-    const change = { login: window.gappd.startup.setOpenAtLogin, speakers: window.gappd.startup.setSpeakerLabelsEnabled, agenda: window.gappd.startup.setAgendaAutoDraftEnabled }[setting]
+    const change = { login: window.gappd.startup.setOpenAtLogin, speakers: window.gappd.startup.setSpeakerLabelsEnabled, agenda: window.gappd.startup.setAgendaAutoDraftEnabled, reminders: window.gappd.startup.setCalendarRemindersEnabled }[setting]
     try { setSettings(await change(enabled)) }
     catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
   }
-  return <Card className="settings-section"><SectionTitle title="Startup & meetings" note="Defaults for startup and future meetings." /><label className="startup-setting"><span className="startup-setting-copy"><strong>Open Gappd at login</strong><span>Starts in the background. Click Gappd in the Dock to open its window.</span></span><input type="checkbox" checked={settings?.openAtLogin ?? false} disabled={busy || !settings?.supported} onChange={(event) => void update(event.target.checked)} /></label><label className="startup-setting"><span className="startup-setting-copy"><strong>Automatic speaker labels</strong><span>Labels speakers in future meetings. Off affects future meetings only.</span></span><input type="checkbox" checked={settings?.speakerLabelsEnabled ?? true} disabled={busy || !settings} onChange={(event) => void update(event.target.checked, 'speakers')} /></label><label className="startup-setting"><span className="startup-setting-copy"><strong>Draft agendas before meetings</strong><span>15 minutes before a Calendar event with other invitees, your notes provider drafts its agenda from notes of earlier Meetings with them.</span></span><input type="checkbox" checked={settings?.agendaAutoDraftEnabled ?? false} disabled={busy || !settings} onChange={(event) => void update(event.target.checked, 'agenda')} /></label><div className={cx('status-note', error ? 'danger' : undefined)}>{error || startupNote(settings)}</div></Card>
+  return <Card className="settings-section"><SectionTitle title="Startup & meetings" note="Defaults for startup and future meetings." /><label className="startup-setting"><span className="startup-setting-copy"><strong>Open Gappd at login</strong><span>Starts in the background. Click Gappd in the Dock to open its window.</span></span><input type="checkbox" checked={settings?.openAtLogin ?? false} disabled={busy || !settings?.supported} onChange={(event) => void update(event.target.checked)} /></label><label className="startup-setting"><span className="startup-setting-copy"><strong>Automatic speaker labels</strong><span>Labels speakers in future meetings. Off affects future meetings only.</span></span><input type="checkbox" checked={settings?.speakerLabelsEnabled ?? true} disabled={busy || !settings} onChange={(event) => void update(event.target.checked, 'speakers')} /></label><label className="startup-setting"><span className="startup-setting-copy"><strong>Remind me when meetings start</strong><span>When a Calendar event with other invitees starts, Gappd shows a prompt to record it, and to join the call when the event has a link.</span></span><input type="checkbox" checked={settings?.calendarRemindersEnabled ?? true} disabled={busy || !settings} onChange={(event) => void update(event.target.checked, 'reminders')} /></label><label className="startup-setting"><span className="startup-setting-copy"><strong>Draft agendas before meetings</strong><span>15 minutes before a Calendar event with other invitees, your notes provider drafts its agenda from notes of earlier Meetings with them.</span></span><input type="checkbox" checked={settings?.agendaAutoDraftEnabled ?? false} disabled={busy || !settings} onChange={(event) => void update(event.target.checked, 'agenda')} /></label><div className={cx('status-note', error ? 'danger' : undefined)}>{error || startupNote(settings)}</div></Card>
 }
 
 function loadStartupSettings(setSettings: (settings: StartupSettings) => void, setError: (error: string) => void) {
@@ -88,10 +85,6 @@ function startupNote(settings: StartupSettings | null): string {
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
-}
-
-function AppleSpeechPanel({ language, onLanguageChange }: Pick<SettingsViewProps, 'language' | 'onLanguageChange'>) {
-  return <Card className="settings-section"><SectionTitle title="Transcription" note="Apple SpeechTranscriber runs on device. This default applies to new meetings." /><div className="settings-grid"><div className="metric-card"><label className="label" htmlFor="transcription-language">Default language</label><select id="transcription-language" className="settings-select" value={language} onChange={(event) => onLanguageChange(event.target.value)}>{TRANSCRIPTION_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}</select></div></div><div className="status-note">Summaries use the transcript language. Apple-supported availability can vary by macOS language model.</div></Card>
 }
 
 function LocalAIDebug({ status, loading, busy, onRepair }: SettingsViewProps['localAI']) {

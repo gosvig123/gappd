@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -36,7 +37,7 @@ func documentStore(t *testing.T) *db.DB {
 
 func buildLocalDocument(t *testing.T, store *db.DB) meetingdocument.Document {
 	t.Helper()
-	data, err := exportMeetingDocument(store, localMeetingID, 4)
+	data, _, _, err := exportMeetingDocumentWithStamp(context.Background(), store, localMeetingID, 4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestConfirmedSpeakerUploadsOnlyItsKey(t *testing.T) {
 
 func TestExportMeetingDocumentRefusesUnknownMeeting(t *testing.T) {
 	store := documentStore(t)
-	if _, err := exportMeetingDocument(store, "00000000-0000-0000-0000-000000000000", 1); err == nil {
+	if _, _, _, err := exportMeetingDocumentWithStamp(context.Background(), store, "00000000-0000-0000-0000-000000000000", 1); err == nil {
 		t.Fatal("unknown Meeting exported")
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 )
 
 type ProgressStage string
@@ -13,7 +12,6 @@ const (
 	ProgressExtract          ProgressStage = "extract"
 	ProgressRefineExtraction ProgressStage = "refine_extraction"
 	ProgressSynthesize       ProgressStage = "synthesize"
-	ProgressRefineNotes      ProgressStage = "refine_notes"
 
 	structuredTemperature     = 0
 	maxExtractionTokens       = 4096
@@ -28,12 +26,9 @@ type Progress struct {
 }
 
 type RunOptions struct {
-	UserNotes     string
-	Feedback      string
-	PreviousNotes string
-	RefineNotes   bool
-	OnProgress    func(Progress)
-	Language      string
+	UserNotes  string
+	OnProgress func(Progress)
+	Language   string
 }
 
 type Pipeline struct {
@@ -129,47 +124,9 @@ func (p *Pipeline) RunWithOptions(ctx context.Context, transcript string, option
 	if err != nil {
 		return nil, "", err
 	}
-	notes, err := p.notes(ctx, extraction, options)
-	if err != nil {
-		return extraction, notes, err
-	}
-	return extraction, notes, nil
-}
-
-func (p *Pipeline) notes(ctx context.Context, extraction *Extraction, options RunOptions) (string, error) {
-	draft, err := p.draftNotes(ctx, extraction, options)
-	if err != nil {
-		return "", err
-	}
-	if !options.wantsNoteRefinement() {
-		return draft, nil
-	}
-	emitProgress(options.OnProgress, ProgressRefineNotes, 1, 1)
-	return p.RefineNotes(ctx, extraction, draft, options.RefinementGuidance(), options.Language)
-}
-
-func (p *Pipeline) draftNotes(ctx context.Context, extraction *Extraction, options RunOptions) (string, error) {
-	if options.PreviousNotes != "" {
-		return options.PreviousNotes, nil
-	}
 	emitProgress(options.OnProgress, ProgressSynthesize, 1, 1)
-	return p.synthesize(ctx, extraction, options.UserNotes, options.Language)
-}
-
-func (o RunOptions) wantsNoteRefinement() bool {
-	return o.RefineNotes || o.Feedback != "" || o.PreviousNotes != ""
-}
-
-// RefinementGuidance combines freeform notes and feedback for note rewrite prompts.
-func (o RunOptions) RefinementGuidance() string {
-	parts := []string{}
-	if o.UserNotes != "" {
-		parts = append(parts, "User notes:\n"+o.UserNotes)
-	}
-	if o.Feedback != "" {
-		parts = append(parts, "Feedback:\n"+o.Feedback)
-	}
-	return strings.Join(parts, "\n\n")
+	notes, err := p.synthesize(ctx, extraction, options.UserNotes, options.Language)
+	return extraction, notes, err
 }
 
 func emitProgress(progress func(Progress), stage ProgressStage, current, total int) {

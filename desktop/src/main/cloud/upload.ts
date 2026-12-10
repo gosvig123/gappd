@@ -4,7 +4,7 @@ import type { CloudCredential } from './auth'
 import type { MeetingDevice } from './device'
 import type { MeetingSyncQueue } from './sync-queue'
 // @ts-ignore Node type stripping requires explicit TypeScript extension.
-import { consentedCredential, grantedConsent, newStoredConsent, reconcileConsent, revokeConsent, type Authorization, type DeleteConsent, type StoredConsent } from './upload-consent.ts'
+import { consentedCredential, grantedConsent, newStoredConsent, reconcileConsent, revokeConsent, type Authorization, type StoredConsent } from './upload-consent.ts'
 
 /**
  * Sends queued Meeting copies to Gappd Cloud.
@@ -319,9 +319,6 @@ function backfillMessage(queued: number, unreadable: number, queue: MeetingUploa
   if (queue.failed > 0) parts.push(`${queue.failed} failed and will not retry.`)
   return parts.join(' ')
 }
-// @ts-ignore Node type stripping requires explicit TypeScript extension.
-import { acceptedMessage } from './upload-ack.ts'
-// @ts-ignore Node type stripping requires explicit TypeScript extension.
 // @ts-ignore Node type stripping requires explicit TypeScript extension.
 import { allowUploadsAgain, consentToUploads, deleteAllCloudData, listKnownClients, revokeClientAccess } from './upload-actions.ts'
 // @ts-ignore Node type stripping requires explicit TypeScript extension.

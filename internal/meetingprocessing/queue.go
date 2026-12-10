@@ -146,7 +146,7 @@ func (s Service) summarizeClaim(ctx context.Context, lifecycle meetinglifecycle.
 	if err != nil {
 		return err
 	}
-	extraction, summary, err := s.notes().RunWithOptions(ctx, input, s.runOptions(&claim.Meeting, StoredRequest{}))
+	extraction, summary, err := s.notes().RunWithOptions(ctx, input, notesOptions(&claim.Meeting))
 	if err != nil {
 		return err
 	}

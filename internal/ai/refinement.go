@@ -22,17 +22,3 @@ func (p *Pipeline) refineExtraction(ctx context.Context, extraction *Extraction,
 	}
 	return boundExtraction(requireEvidence(refined)), nil
 }
-
-func (p *Pipeline) RefineNotes(ctx context.Context, extraction *Extraction, draft string, feedback string, language string) (string, error) {
-	data, err := EncodeExtraction(extraction)
-	if err != nil {
-		return "", err
-	}
-	system, user := Stage3Prompt(data, draft, feedback, language)
-	req := CompletionRequest{System: system, User: user, Temperature: p.temperature, MaxTokens: maxNotesTokens}
-	result, err := p.provider.Complete(ctx, req)
-	if err != nil {
-		return "", fmt.Errorf("refine notes failed: %w", err)
-	}
-	return normalizeNotesMarkdown(result, extraction), nil
-}

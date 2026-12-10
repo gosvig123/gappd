@@ -34,7 +34,10 @@ jobs:
         run: go run ./cmd/gen-protocol -check
 
       - name: Run tests
-        run: go test ./...
+        run: go test -race ./...
+
+      - name: Vet Go code
+        run: go vet ./...
 
       - name: Install desktop dependencies
         run: npm ci
@@ -52,10 +55,30 @@ jobs:
         run: npm run typecheck
         working-directory: desktop
 
+      - name: Lint desktop
+        run: npm run lint
+        working-directory: desktop
+
       - name: Build CLI
         run: |
           mkdir -p ./build
           go build -o ./build/gappd ./cmd/gappd
+
+  native-helpers:
+    # The beta release workflow already builds these on every beta push.
+    if: github.ref != 'refs/heads/beta'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build native helpers
+        run: npm run native:prepare -- build
+        working-directory: desktop
 
   cloud:
     runs-on: ubuntu-latest

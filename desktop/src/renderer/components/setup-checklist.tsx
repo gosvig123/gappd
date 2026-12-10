@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { FINISHED_SHOWN_KEY, type useAccountRequirement } from '../hooks/use-account-requirement'
-import type { useCloudAccount } from '../hooks/use-cloud-account'
 import type { AppView } from '../lib/app-view'
 import { SetupTestRecording } from './setup-test-recording'
 import { notesAvailability, setupSteps, setupVisible, type SetupStepState } from '../lib/setup-steps'
@@ -20,7 +19,7 @@ export type SetupState = ReturnType<typeof useSetupState>
  */
 export function useSetupState(view: AppView, account: ReturnType<typeof useAccountRequirement>) {
   const { cloud, asks, signedIn } = account
-  const steps = setupSteps(view.permissionStatus, view.runtime, { account: cloud.account, asks, signedIn })
+  const steps = setupSteps(view.permissionStatus, view.runtime)
   const visible = setupVisible(steps)
   const [opened, setOpened] = useState(false)
   const [closed, setClosed] = useState(() => window.localStorage.getItem(FINISHED_SHOWN_KEY) === 'true')
@@ -37,15 +36,13 @@ export function useSetupState(view: AppView, account: ReturnType<typeof useAccou
  * Gappd records before macOS asks, and it leaves once those steps are done.
  * Other features are asked later, when they first help (feature-prompt.tsx).
  */
-export function SetupChecklist({ view, account, setup }: { view: AppView; account: ReturnType<typeof useAccountRequirement>; setup: SetupState }) {
-  const { cloud } = account
+export function SetupChecklist({ view, setup }: { view: AppView; setup: SetupState }) {
   const { steps } = setup
   if (setup.hidden) return null
   if (!setup.visible) return setup.finished ? <SetupFinished view={view} onClose={setup.closeFinished} /> : null
   const current = (Object.keys(steps) as Array<keyof typeof steps>).find((key) => steps[key] !== null && !isFinished(steps[key]))
   const primary = (key: keyof typeof steps) => key === current ? 'primary' : 'secondary'
   const rows: Step[] = []
-  if (steps.account) rows.push(accountRow(steps.account, cloud, primary('account')))
   if (steps.recording) rows.push(recordingRow(steps.recording, view, primary('recording'), steps.speech === 'working'))
   // The speech model downloads by itself, so it gets a row only when it needs action.
   if (steps.speech === 'error') rows.push(speechRow(view, primary('speech')))
@@ -54,7 +51,7 @@ export function SetupChecklist({ view, account, setup }: { view: AppView; accoun
     <section className="setup-checklist ui-scroll" aria-labelledby="setup-checklist-title">
       <header className="setup-checklist-head">
         <h2 id="setup-checklist-title">Set up Gappd</h2>
-        <span>{finished} of {rows.length} done</span>
+        {rows.length > 1 ? <span>{finished} of {rows.length} done</span> : null}
       </header>
       <ol>{rows.map((row, index) => <StepRow key={row.key} step={row} number={index + 1} current={row.key === current} />)}</ol>
     </section>
@@ -91,27 +88,6 @@ function StepRow({ step, number, current }: { step: Step; number: number; curren
       {step.actions ? <div className="setup-step-actions">{step.actions}</div> : null}
     </li>
   )
-}
-
-type CloudAccount = ReturnType<typeof useCloudAccount>
-
-/**
- * The account step shows after the sign-up screen: signed in, or still to do after the person
- * continued without an account. It has no skip. Sync stays off until Settings.
- */
-function accountRow(state: SetupStepState, cloud: CloudAccount, variant: ButtonVariant): Step {
-  const base = { key: 'account', title: 'Create your free Gappd account', state }
-  if (state === 'done') return { ...base, detail: <p>Signed in as {cloud.account?.email}. Meeting sync stays off until you turn it on in Settings › Connections.</p> }
-  if (state === 'working') return { ...base, detail: <p className="setup-step-note">Finish signing in in your browser, then come back to Gappd.</p>, actions: <Button onClick={() => void cloud.cancel()}>Cancel</Button> }
-  return {
-    ...base,
-    detail: <>
-      <p>Use your Google account or any email address. Your browser opens; it takes about a minute.</p>
-      <p className="setup-step-note">Signing in uploads nothing. Meeting sync stays off until you turn it on in Settings.</p>
-      {cloud.error ? <p className="setup-step-warning">{cloud.error}</p> : null}
-    </>,
-    actions: <Button variant={variant} disabled={cloud.connecting} onClick={() => void cloud.signIn()}>Sign up or sign in</Button>,
-  }
 }
 
 function recordingRow(state: SetupStepState, view: AppView, variant: ButtonVariant, speechDownloading: boolean): Step {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 // @ts-ignore Node type stripping requires explicit TypeScript extension.
-import { harness, credential, accepted, meetingItem, MEETING, OTHER, type Harness } from './upload-harness.ts'
+import { harness, credential, accepted, meetingItem, MEETING, OTHER } from './upload-harness.ts'
 import type { MeetingListItem } from '../../shared/contracts'
 
 const ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7']

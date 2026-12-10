@@ -31,6 +31,7 @@ export type StoredStartupPreferences = {
   speakerLabelsEnabled?: boolean
   screenVideoEnabled?: boolean
   agendaAutoDraftEnabled?: boolean
+  calendarRemindersEnabled?: boolean
 }
 
 export type StoredRemoteAccess = {
@@ -124,7 +125,7 @@ export class PreferencesStore {
     })
   }
 
-  update(mutate: (current: PreferencesDocument) => PreferencesDocument, _options?: { strict?: boolean }): PreferencesDocument {
+  update(mutate: (current: PreferencesDocument) => PreferencesDocument): PreferencesDocument {
     return this.withWriteLock(() => {
       const loaded = this.loadFromDisk(true)
       if (loaded.status === 'unreadable') throw loaded.error

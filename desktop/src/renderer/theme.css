@@ -10,7 +10,6 @@
   --font-size-md: 13px;
   --font-size-base: 14px;
   --font-size-lg: 15px;
-  --font-size-xl: 1rem;
   /* Role aliases. A component asks for a role, not for a step of the scale. */
   --font-size-body: var(--font-size-base);
   --font-size-small: var(--font-size-sm);

@@ -1,21 +1,17 @@
-import type { CloudAuthStatus } from '../../shared/cloud-auth-contract'
 import type { ManagedRuntimeSnapshot } from '../../shared/contracts'
 import type { SetupPermissionStatus } from '../hooks/use-setup-permissions'
 
 export type SetupStepState = 'todo' | 'working' | 'blocked' | 'error' | 'done'
 
 /**
- * First-run setup has only what Record needs. Notes, AI apps, Calendar, and
- * usage sharing are asked later, when they first help (see feature-prompts.ts).
+ * First-run setup has only what Record needs. The account belongs to the sign-up
+ * screen (account-gate.tsx). Notes, AI apps, Calendar, and usage sharing are asked
+ * later, when they first help (see feature-prompts.ts).
  */
 export type SetupSteps = {
-  account: SetupStepState | null
   recording: SetupStepState | null
   speech: SetupStepState | null
 }
-
-/** The account step asks only new installs. signedIn is true after the first sign-in. */
-export type AccountAsk = { account: CloudAuthStatus | null; asks: boolean | null; signedIn: boolean }
 
 const NOTES_PREPARING = new Set<ManagedRuntimeSnapshot['operation']>(['starting_runtime', 'pulling_model', 'saving_config'])
 
@@ -24,16 +20,16 @@ const NOTES_PREPARING = new Set<ManagedRuntimeSnapshot['operation']>(['starting_
  * not apply. Unknown steps never show the checklist, so returning users do not
  * see it flash while status loads.
  */
-export function setupSteps(permission: SetupPermissionStatus, runtime: ManagedRuntimeSnapshot | null, account: AccountAsk): SetupSteps {
-  return { account: accountStep(account), recording: recordingStep(permission), speech: speechStep(runtime) }
+export function setupSteps(permission: SetupPermissionStatus, runtime: ManagedRuntimeSnapshot | null): SetupSteps {
+  return { recording: recordingStep(permission), speech: speechStep(runtime) }
 }
 
 /**
- * The checklist stays while the account or recording step is open, or while the
- * speech model failed. A speech model that is still downloading needs no action.
+ * The checklist stays while the recording step is open, or while the speech
+ * model failed. A speech model that is still downloading needs no action.
  */
 export function setupVisible(steps: SetupSteps): boolean {
-  return [steps.account, steps.recording].some((state) => state !== null && state !== 'done') || steps.speech === 'error'
+  return (steps.recording !== null && steps.recording !== 'done') || steps.speech === 'error'
 }
 
 /**
@@ -61,14 +57,6 @@ export function notesAvailability(runtime: ManagedRuntimeSnapshot | null): Notes
 /** The model on this Mac is downloading or starting for notes. */
 export function notesPreparing(runtime: ManagedRuntimeSnapshot | null): boolean {
   return Boolean(runtime && NOTES_PREPARING.has(runtime.operation))
-}
-
-/** The account comes first and has no skip. After a sign-in, a later sign-out does not ask again. */
-function accountStep({ account, asks, signedIn }: AccountAsk): SetupStepState | null {
-  if (!asks || !account) return null
-  if (account.email) return 'done'
-  if (account.pending) return 'working'
-  return signedIn ? null : 'todo'
 }
 
 function recordingStep(permission: SetupPermissionStatus): SetupStepState | null {

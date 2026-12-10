@@ -1,4 +1,5 @@
-import { buildOwnershipHelp, type LocalAIOwnershipHelp } from './local-ai-ownership'
+// @ts-ignore Node type stripping requires explicit TypeScript extension.
+import { buildOwnershipHelp, type LocalAIOwnershipHelp } from './local-ai-ownership.ts'
 
 type ManagedRuntimeContract = Pick<typeof window.gappd, 'managedRuntime'>
 

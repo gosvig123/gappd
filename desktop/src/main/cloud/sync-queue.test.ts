@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 import test from 'node:test'
 // @ts-expect-error Node type stripping requires explicit TypeScript extension.
 import { MeetingSyncQueue } from './sync-queue.ts'

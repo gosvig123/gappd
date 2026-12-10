@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ArrowLeftRight, Cloud, Download, Laptop, Lock, Send, SlidersHorizontal, UserRound, WifiOff } from 'lucide-react'
 import type { AgentId, AgentInstall, AgentModelCatalog, AIProviderStatus } from '../../../shared/ipc-contract'
 import { AGENTS, agentInfo, type AgentInfo } from '../../../shared/agents'
-import { agentModelName, agentSelectionIsUnavailable, agentSelectionIsValid, defaultAgentSelection, defaultEffortForModel } from '../../../shared/agent-models'
+import { agentSelectionIsUnavailable, agentSelectionIsValid, defaultAgentSelection, defaultEffortForModel } from '../../../shared/agent-models'
 import { MANAGED_LLAMACPP_MODEL_ARTIFACT } from '../../../shared/managed-local-ai'
 import { type AgentCatalogState, useAgentCatalog } from '../../hooks/use-agent-catalog'
 import { type AgentInstallsState, useAgentInstalls } from '../../hooks/use-agent-installs'
@@ -13,15 +13,11 @@ import { AlertCircleIcon } from '../icons'
 import { AgentModelPicker } from './agent-model-picker'
 import { LocalAIErrorBanner } from './local-ai-error-banner'
 import { runtimeErrorView, type ManagedRuntimeSnapshot } from './managed-runtime-contract'
+import { agentReadiness, changeAction, changeSummary, errorMessage, headerStatus, LOCAL, localReadiness, MODEL_SIZE, type Provider, type Readiness, SETTING_UP } from './notes-provider-state'
 
-type Provider = AIProviderStatus['provider']
-type Readiness = { tone: string; label: string; progress?: number | null }
 type Props = { runtime: ManagedRuntimeSnapshot | null; onRepair: () => void }
 type Selection = { model: string; effort: string }
 
-const LOCAL = 'local' satisfies Provider
-const MODEL_SIZE = `${(MANAGED_LLAMACPP_MODEL_ARTIFACT.size / 1e9).toFixed(1)} GB`
-const SETTING_UP: ManagedRuntimeSnapshot['operation'][] = ['starting_runtime', 'pulling_model', 'saving_config']
 
 /** Settings section that chooses where Meeting notes are made: Local AI on this Mac or an installed agent. */
 export function NotesProviderPanel({ runtime, onRepair }: Props) {
@@ -58,6 +54,7 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
   }
   const save = async () => {
     setBusy(true); setError(null)
+    // biome-ignore lint/correctness/useHookAtTopLevel: useLocal is an IPC call, not a React hook.
     try { setStatus(agent ? await window.gappd.aiProvider.configureAgent({ agent, executable, model, reasoningEffort: effort }) : await window.gappd.aiProvider.useLocal()) }
     catch (cause) { setError(errorMessage(cause)) }
     finally { setBusy(false) }
@@ -210,55 +207,4 @@ function useDefaultAgentSelection(catalog: AgentModelCatalog | null, model: stri
 function savedAgentSelection(status: AIProviderStatus | null, choice: Provider, catalog: AgentModelCatalog | null): Selection {
   if (status?.provider === choice && status.agentModel) return { model: status.agentModel, effort: status.agentReasoningEffort }
   return defaultAgentSelection(catalog)
-}
-
-function headerStatus(status: AIProviderStatus | null, runtime: ManagedRuntimeSnapshot | null, loading: boolean): Readiness {
-  if (!status) return loading ? { tone: 'neutral', label: 'Checking' } : { tone: 'error', label: 'Unknown' }
-  if (status.provider !== LOCAL) {
-    const name = agentInfo(status.provider).name
-    return status.available ? { tone: 'completed', label: `On · ${name}` } : { tone: 'error', label: `${name} unavailable` }
-  }
-  if (!runtime) return { tone: 'neutral', label: 'Checking' }
-  if (runtime.operation === 'ready') return { tone: 'completed', label: 'On · This Mac' }
-  if (SETTING_UP.includes(runtime.operation)) return { tone: 'processing', label: 'Setting up' }
-  if (runtime.operation === 'error') return { tone: 'error', label: 'Needs attention' }
-  return { tone: 'neutral', label: 'Not set up' }
-}
-
-function localReadiness(runtime: ManagedRuntimeSnapshot | null, inUse: boolean): Readiness {
-  if (!runtime) return { tone: 'neutral', label: 'Checking' }
-  if (inUse && SETTING_UP.includes(runtime.operation)) {
-    const progress = typeof runtime.progress === 'number' ? Math.round(runtime.progress) : null
-    const step = runtime.operation === 'pulling_model' ? 'Downloading' : runtime.operation === 'saving_config' ? 'Finishing' : 'Starting'
-    return { tone: 'processing', label: progress === null ? step : `${step} · ${progress}%`, progress }
-  }
-  if (inUse && runtime.operation === 'error') return { tone: 'error', label: 'Needs attention' }
-  if (runtime.localModelReady) return { tone: 'completed', label: 'Model ready' }
-  return { tone: 'neutral', label: `Needs ${MODEL_SIZE} download` }
-}
-
-function agentReadiness(info: AgentInfo, found: AgentInstallsState, install: AgentInstall | null, status: AIProviderStatus | null): Readiness {
-  if (found.checking || !found.installs) return { tone: 'neutral', label: `Looking for ${info.name}` }
-  if (!install?.executable) return { tone: 'error', label: 'Not on this Mac' }
-  if (!install.signedIn) return { tone: 'error', label: 'Not signed in' }
-  if (status?.provider === info.id && !status.available) return { tone: 'error', label: 'Unavailable' }
-  return { tone: 'completed', label: 'Signed in' }
-}
-
-function changeSummary(agent: AgentId | null, runtime: ManagedRuntimeSnapshot | null, catalog: AgentModelCatalog | null, model: string, effort: string): string {
-  if (!agent) return runtime?.localModelReady
-    ? 'From now on, Gappd makes notes on this Mac.'
-    : `Gappd downloads the notes model once (${MODEL_SIZE}), then makes notes on this Mac. You can keep using Gappd while it downloads.`
-  const name = agentModelName(catalog, model)
-  return effort ? `From now on, Gappd makes notes with ${name} at ${effort} reasoning effort.` : `From now on, Gappd makes notes with ${name}.`
-}
-
-function changeAction(agent: AgentId | null, runtime: ManagedRuntimeSnapshot | null, switching: boolean): string {
-  if (!agent) return runtime?.localModelReady ? 'Use this Mac' : `Download ${MODEL_SIZE} and use`
-  return switching ? `Use ${agentInfo(agent).name}` : 'Save model'
-}
-
-function errorMessage(cause: unknown): string {
-  const raw = cause instanceof Error ? cause.message : String(cause)
-  return raw.replace(/^Error invoking remote method '[^']+':\s*/, '').replace(/^(?:Error:\s*)+/, '').trim()
 }

@@ -2,7 +2,6 @@ package meetingprocessing
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,25 +15,11 @@ import (
 	"github.com/gappd-dev/gappd/internal/transcribe"
 )
 
-type testEvent struct {
-	name    EventName
-	meeting db.Meeting
-	err     error
-}
-
-type testEvents struct{ events []testEvent }
-
-func (s *testEvents) EmitProcessingEvent(event Event) error {
-	s.events = append(s.events, testEvent{event.Name, event.Meeting, event.Err})
-	return nil
-}
-
 type fakeNotes struct {
 	title     string
 	summary   string
 	err       error
 	runCalled bool
-	feedback  string
 }
 
 func (e *fakeNotes) RunWithOptions(context.Context, string, ai.RunOptions) (*ai.Extraction, string, error) {
@@ -42,26 +27,11 @@ func (e *fakeNotes) RunWithOptions(context.Context, string, ai.RunOptions) (*ai.
 	return &ai.Extraction{Title: e.title}, e.summary, e.err
 }
 
-func (e *fakeNotes) RefineNotes(_ context.Context, _ *ai.Extraction, _ string, feedback string, _ string) (string, error) {
-	e.feedback = feedback
-	return e.summary, e.err
-}
-
 type fakeTranscriber struct{}
 
 func (fakeTranscriber) Transcribe(_ context.Context, audioPath, _ string) ([]transcribe.Segment, error) {
 	return []transcribe.Segment{{Start: 0, End: 1, Text: filepath.Base(audioPath) + " hello"}}, nil
 }
-
-type failingProvider struct{ err error }
-
-func (p failingProvider) Complete(context.Context, ai.CompletionRequest) (string, error) {
-	return "", p.err
-}
-func (p failingProvider) CompleteJSON(context.Context, ai.CompletionRequest) (json.RawMessage, error) {
-	return nil, p.err
-}
-func (p failingProvider) Available() error { return p.err }
 
 func openTestDB(t *testing.T) *db.DB {
 	t.Helper()

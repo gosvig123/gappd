@@ -7,55 +7,6 @@ import (
 	"github.com/gappd-dev/gappd/internal/db"
 )
 
-type ProcessingStarted struct{ At time.Time }
-
-func (ProcessingStarted) name() string { return "processing_started" }
-
-func (t ProcessingStarted) apply(meeting *db.Meeting) (bool, error) {
-	if meeting.ProcessingStatus == db.ProcessingStatusProcessing {
-		return false, nil
-	}
-	if meeting.CaptureStatus != db.CaptureStatusCaptured || meeting.ProcessingStatus != db.ProcessingStatusNotStarted {
-		return false, conflict(meeting, t.name())
-	}
-	setProcessing(meeting, db.ProcessingStatusProcessing, timestamp(t.At), nil)
-	return true, nil
-}
-
-type ReprocessingReason string
-
-const (
-	ReprocessingRetry       ReprocessingReason = "retry"
-	ReprocessingRefinement  ReprocessingReason = "refinement"
-	ReprocessingEnhancement ReprocessingReason = "enhancement"
-)
-
-type ProcessingRestarted struct {
-	At     time.Time
-	Reason ReprocessingReason
-}
-
-func (ProcessingRestarted) name() string { return "processing_restarted" }
-
-func (t ProcessingRestarted) apply(meeting *db.Meeting) (bool, error) {
-	if meeting.ProcessingStatus == db.ProcessingStatusProcessing {
-		return false, nil
-	}
-	if meeting.CaptureStatus != db.CaptureStatusCaptured || !validRestartReason(t.Reason) || !canRestart(meeting.ProcessingStatus) {
-		return false, conflict(meeting, t.name())
-	}
-	setProcessing(meeting, db.ProcessingStatusProcessing, timestamp(t.At), nil)
-	return true, nil
-}
-
-func validRestartReason(reason ReprocessingReason) bool {
-	return reason == ReprocessingRetry || reason == ReprocessingRefinement || reason == ReprocessingEnhancement
-}
-
-func canRestart(status db.ProcessingStatus) bool {
-	return status == db.ProcessingStatusCompleted || status == db.ProcessingStatusFailed
-}
-
 func processingActive(meeting *db.Meeting) bool {
 	return meeting.CaptureStatus == db.CaptureStatusCaptured &&
 		(meeting.ProcessingStatus == db.ProcessingStatusProcessing || meeting.ProcessingStatus == db.ProcessingStatusPending)

@@ -56,11 +56,11 @@ for (const theme of themes) {
 run('theme', 'dark')
 writeFileSync(join(outDir, 'findings.json'), JSON.stringify(results, null, 2))
 
-const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const swatch = (color) => `<span class="swatch" style="background:${color}"></span>${color}`
 const findingsTable = (result) => {
-  const rows = result.contrast.map((f) => `<tr><td class="bad">${f.ratio}</td><td>${f.required}</td><td>${escape(f.text)}</td><td>${swatch(f.foreground)}</td><td>${swatch(f.background)}</td><td>${f.fontSize}px</td><td><code>${escape(f.selector)}</code></td><td>${f.count}</td></tr>`)
-  const unnamed = result.unnamed.map((u) => `<tr><td colspan="8">Unnamed ${escape(u.role)}: <code>${escape(u.html)}</code></td></tr>`)
+  const rows = result.contrast.map((f) => `<tr><td class="bad">${f.ratio}</td><td>${f.required}</td><td>${escapeHtml(f.text)}</td><td>${swatch(f.foreground)}</td><td>${swatch(f.background)}</td><td>${f.fontSize}px</td><td><code>${escapeHtml(f.selector)}</code></td><td>${f.count}</td></tr>`)
+  const unnamed = result.unnamed.map((u) => `<tr><td colspan="8">Unnamed ${escapeHtml(u.role)}: <code>${escapeHtml(u.html)}</code></td></tr>`)
   if (!rows.length && !unnamed.length) return '<p class="ok">No contrast or accessible-name findings.</p>'
   return `<table><tr><th>Ratio</th><th>Needs</th><th>Text</th><th>Text colour</th><th>Background</th><th>Size</th><th>Element</th><th>Count</th></tr>${rows.join('')}${unnamed.join('')}</table>`
 }
@@ -70,9 +70,9 @@ const sections = views.map((view) => {
     const shot = r.shots.find((s) => s.size === size)
     return `<figure><a href="${shot.file}"><img src="${shot.file}" loading="lazy"></a><figcaption>${r.theme} · ${size}</figcaption></figure>`
   }))
-  const errors = perTheme.filter((r) => r.error).map((r) => `<p class="bad">${r.theme}: ${escape(r.error)}</p>`)
+  const errors = perTheme.filter((r) => r.error).map((r) => `<p class="bad">${r.theme}: ${escapeHtml(r.error)}</p>`)
   const tables = perTheme.map((r) => `<h3>${r.theme}</h3>${findingsTable(r)}`)
-  return `<section id="${escape(view.name)}"><h2>${escape(view.name)}</h2>${errors.join('')}<div class="grid">${images.join('')}</div>${tables.join('')}</section>`
+  return `<section id="${escapeHtml(view.name)}"><h2>${escapeHtml(view.name)}</h2>${errors.join('')}<div class="grid">${images.join('')}</div>${tables.join('')}</section>`
 })
 const summary = themes.map((theme) => {
   const unique = new Map()
@@ -95,6 +95,6 @@ nav a { margin-right: 12px }
 <h1>Gappd UI review</h1>
 <p>Generated ${new Date().toISOString()} from an isolated fixture. Contrast uses WCAG AA on rendered colours; a gradient counts at its worst stop.</p>
 <ul>${summary.join('')}</ul>
-<nav>${views.map((v) => `<a href="#${escape(v.name)}">${escape(v.name)}</a>`).join('')}</nav>
+<nav>${views.map((v) => `<a href="#${escapeHtml(v.name)}">${escapeHtml(v.name)}</a>`).join('')}</nav>
 ${sections.join('\n')}`)
 console.log(`Contact sheet: ${resolve(outDir, 'index.html')}`)

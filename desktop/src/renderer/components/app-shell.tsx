@@ -56,7 +56,7 @@ function ShellMain({ view, shell, account }: { view: AppView; shell: ReturnType<
   const setup = useSetupState(view, account)
   // Feature prompts are about Meetings (notes, AI apps, usage), so they show only on the Meetings home.
   // They stay mounted on People, so a download or a connection keeps its state.
-  return <main className="app-main"><RecordBar view={view} /><SetupChecklist view={view} account={account} setup={setup} />
+  return <main className="app-main"><RecordBar view={view} /><SetupChecklist view={view} setup={setup} />
     <div hidden={shell.section !== 'meetings'}><FeaturePrompt view={view} account={account} setupOpen={setup.open} notesReady={shell.notices.some((notice) => notice.kind === 'ready')} /></div>
     <div className="app-scroll ui-scroll is-workspace">
       {shell.section === 'meetings' ? <MeetingsView view={view} searchRef={shell.searchRef} confirm={shell.confirm} /> : null}
