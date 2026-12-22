@@ -9,7 +9,7 @@ export const RECORDING_STATUS_ERROR = 'error'
 const RECORDING_STATUSES = [RECORDING_STATUS_IDLE, RECORDING_STATUS_STARTING, RECORDING_STATUS_RECORDING, RECORDING_STATUS_STOPPING, RECORDING_STATUS_ERROR] as const
 type RecordingStatus = (typeof RECORDING_STATUSES)[number]
 
-export type RecordingState = { status: RecordingStatus; meetingId?: string; title?: string; error?: string }
+export type RecordingState = { status: RecordingStatus; meetingId?: string; title?: string; error?: string; warning?: string }
 type RecordingEventOutcome = { state: RecordingState }
 
 export function recordingEventOutcome(event: RecordingEvent): RecordingEventOutcome {
@@ -25,7 +25,8 @@ function recordingStateFromEvent(event: RecordingEvent): RecordingState {
     case 'recording.videoStarted':
     case 'recording.videoEnded':
     case 'recording.videoFinalized':
-    case 'recording.videoFailed': return { ...base, status: RECORDING_STATUS_RECORDING }
+    case 'recording.videoFailed':
+    case 'recording.audioWarning': return { ...base, status: RECORDING_STATUS_RECORDING }
     case 'recording.stopping': return { ...base, status: RECORDING_STATUS_STOPPING }
     case 'recording.captured': return { ...base, status: RECORDING_STATUS_IDLE }
     case 'recording.failed': return { ...base, status: RECORDING_STATUS_ERROR, error: event.error ?? recordingFailureMessage(event) }

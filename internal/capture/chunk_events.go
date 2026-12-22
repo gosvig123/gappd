@@ -49,13 +49,13 @@ func (b *diagnosticTail) String() string {
 	return string(b.data)
 }
 
-func drainCaptureOutput(reader io.Reader, tail *diagnosticTail, ready chan<- readySignal, stopAcknowledged chan<- struct{}, events chan<- livetranscript.Event, audioStart chan<- AudioStart) error {
+func drainCaptureOutput(reader io.Reader, tail *diagnosticTail, ready chan<- readySignal, stopAcknowledged chan<- struct{}, events chan<- livetranscript.Event, notices chan<- Notice) error {
 	buffered := bufio.NewReader(reader)
 	readySeen := false
 	for {
 		line, err := buffered.ReadBytes('\n')
 		if len(line) > 0 {
-			matched, lineErr := routeCaptureLine(bytes.TrimSpace(line), ready, stopAcknowledged, events, audioStart, &readySeen)
+			matched, lineErr := routeCaptureLine(bytes.TrimSpace(line), ready, stopAcknowledged, events, notices, &readySeen)
 			if !matched {
 				_, _ = tail.Write(line)
 			}
@@ -72,7 +72,7 @@ func drainCaptureOutput(reader io.Reader, tail *diagnosticTail, ready chan<- rea
 	}
 }
 
-func routeCaptureLine(line []byte, ready chan<- readySignal, stopAcknowledged chan<- struct{}, events chan<- livetranscript.Event, audioStart chan<- AudioStart, readySeen *bool) (bool, error) {
+func routeCaptureLine(line []byte, ready chan<- readySignal, stopAcknowledged chan<- struct{}, events chan<- livetranscript.Event, notices chan<- Notice, readySeen *bool) (bool, error) {
 	sources, matched, err := decodeCaptureReady(line)
 	if matched {
 		if *readySeen {
@@ -97,9 +97,21 @@ func routeCaptureLine(line []byte, ready chan<- readySignal, stopAcknowledged ch
 	if json.Unmarshal(line, &started) == nil && started.Type == "audio_source_started" {
 		if (started.Source == "mic" || started.Source == "system") && started.HostSeconds > 0 && !math.IsInf(started.HostSeconds, 0) && !math.IsNaN(started.HostSeconds) {
 			select {
-			case audioStart <- AudioStart{Source: started.Source, HostSeconds: started.HostSeconds}:
+			case notices <- Notice{Kind: NoticeAudioStart, AudioStart: AudioStart{Source: started.Source, HostSeconds: started.HostSeconds}}:
 			default:
 			}
+		}
+		return true, nil
+	}
+	var warning struct {
+		Type    string `json:"type"`
+		Source  string `json:"source"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(line, &warning) == nil && warning.Type == "capture_warning" {
+		select {
+		case notices <- Notice{Kind: NoticeWarning, Warning: Warning{Source: warning.Source, Message: warning.Message}}:
+		default:
 		}
 		return true, nil
 	}

@@ -1,10 +1,11 @@
 import type { spawn } from 'node:child_process'
 import type { RecordingEvent } from '../shared/generated/contracts'
-import { ignoresStopRequest, recordingEventOutcome, RECORDING_STATUS_ERROR, RECORDING_STATUS_IDLE, RECORDING_STATUS_STOPPING } from '../shared/meeting-recording-workflow'
+import { ignoresStopRequest, recordingEventOutcome, RECORDING_STATUS_ERROR, RECORDING_STATUS_IDLE, RECORDING_STATUS_STOPPING, needsRecordingRefresh } from '../shared/meeting-recording-workflow'
 import { streamCommand } from './app-protocol'
 import { requestDrains, resumeDrains } from './drain-coordinator'
 import { codedError } from './error-log'
 import { managedRuntime } from './managed-runtime/runtime'
+import { dismissRecordingWarning, showRecordingWarning } from './meeting-notification'
 import { logMainProcessMemory } from './memory'
 import { getRecordingState, setRecordingState } from './state'
 
@@ -23,6 +24,7 @@ export async function startRecording(input: { title: string; titleSource?: 'cale
   const snapshot = managedRuntime.status()
   const liveTranscript = snapshot.capabilities.transcription.readiness === 'ready'
   logMainProcessMemory('recording:start')
+  dismissRecordingWarning()
   recordingChild = streamCommand('record.start', input, recordingHandlers(input.title, onStarted), {
     GAPPD_CAPTURE_CHUNK_SECONDS: liveTranscript ? LIVE_TRANSCRIPT_CHUNK_SECONDS : '',
     GAPPD_CAPTURE_CHUNK_OVERLAP_SECONDS: liveTranscript ? LIVE_TRANSCRIPT_CHUNK_OVERLAP_SECONDS : '',
@@ -31,6 +33,7 @@ export async function startRecording(input: { title: string; titleSource?: 'cale
 
 export function stopRecording(): void {
   if (!recordingChild || ignoresStopRequest(getRecordingState().status)) return
+  dismissRecordingWarning()
   setRecordingState({ ...getRecordingState(), status: RECORDING_STATUS_STOPPING })
   recordingChild.kill('SIGINT')
 }
@@ -59,7 +62,13 @@ function recordingHandlers(title: string, onStarted?: (meetingId: string) => voi
   return {
     onEvent(event: RecordingEvent) {
       const next = recordingEventOutcome(event).state
-      if (event.type.startsWith('recording.video')) next.status = getRecordingState().status
+      const current = getRecordingState()
+      if (event.type.startsWith('recording.video') || event.type === 'recording.audioWarning') next.status = current.status
+      if (event.type === 'recording.audioWarning') {
+        next.warning = event.error
+        if (event.error) showRecordingWarning(event.error)
+        else dismissRecordingWarning()
+      } else if (needsRecordingRefresh(next.status)) next.warning = current.warning
       setRecordingState(next)
       if (event.type === 'recording.started') onStarted?.(event.meetingId)
       if (event.type === 'recording.captured') requestDrains()

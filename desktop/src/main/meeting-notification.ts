@@ -10,11 +10,13 @@ const ACTION_JOIN = 'gappd-prompt://join'
 const ACTION_DISMISS = 'gappd-prompt://dismiss'
 const ACTION_KEEP = 'gappd-auto-stop://keep'
 const ACTION_STOP = 'gappd-auto-stop://stop'
+const ACTION_DISMISS_WARNING = 'gappd-warning://dismiss'
 const SCRIPT_NONCE = 'gappd-countdown'
 
 let promptWindow: BrowserWindow | null = null
 let promptKey: string | null = null
 let autoStopWindow: BrowserWindow | null = null
+let warningWindow: BrowserWindow | null = null
 
 type PromptInput = {
   key: string
@@ -67,6 +69,26 @@ export function showAutoStopPrompt(input: AutoStopInput): void {
   showWhenLoaded(window, autoStopDataUrl(input))
 }
 
+/** Stays until the user dismisses it, the problem ends, or the user stops or starts a recording. */
+export function showRecordingWarning(message: string): void {
+  dismissRecordingWarning()
+  // Below the other prompts, so it never covers the auto-stop buttons.
+  const window = createPromptWindow(WIDE_PROMPT_WIDTH, PROMPT_HEIGHT)
+  warningWindow = window
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event) => {
+    event.preventDefault()
+    dismissRecordingWarning()
+  })
+  window.on('closed', () => { if (warningWindow === window) warningWindow = null })
+  showWhenLoaded(window, `data:text/html;charset=utf-8,${encodeURIComponent(warningHtml(message))}`)
+}
+
+export function dismissRecordingWarning(): void {
+  warningWindow?.destroy()
+  warningWindow = null
+}
+
 /** A prompt can be dismissed while it loads; then its load is cancelled and it must stay hidden. */
 function showWhenLoaded(window: BrowserWindow, url: string): void {
   window.loadURL(url).then(() => { if (!window.isDestroyed()) window.showInactive() }, () => {})
@@ -77,8 +99,9 @@ export function dismissAutoStopPrompt(): void {
   autoStopWindow = null
 }
 
-function createPromptWindow(width = PROMPT_WIDTH): BrowserWindow {
+function createPromptWindow(width = PROMPT_WIDTH, offset = 0): BrowserWindow {
   const bounds = promptBounds(width)
+  bounds.y += offset
   const window = new BrowserWindow({
     ...bounds, show: false, frame: false, transparent: true, resizable: false,
     movable: true, minimizable: false, maximizable: false, fullscreenable: false,
@@ -155,6 +178,10 @@ function promptHtml(input: PromptInput): string {
 
 function autoStopHtml(input: AutoStopInput): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${SCRIPT_NONCE}'"><style>${PROMPT_STYLE}</style></head><body><div class="shell"><div class="copy"><div class="title">Meeting ended? Stopping in <span id="count">${input.seconds}</span>s</div><div class="subtitle">${escapeHtml(input.title)}</div></div><a class="action secondary" href="${ACTION_KEEP}">Keep recording</a><a class="action record" href="${ACTION_STOP}">Stop now</a></div><script nonce="${SCRIPT_NONCE}">let n=${input.seconds};setInterval(()=>{n=Math.max(0,n-1);document.getElementById('count').textContent=String(n)},1000)</script></body></html>`
+}
+
+function warningHtml(message: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${PROMPT_STYLE}.subtitle{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}</style></head><body><div class="shell" role="alert">${MARK}<div class="copy"><div class="title">Recording problem</div><div class="subtitle" title="${escapeHtml(message)}">${escapeHtml(message)}</div></div><a class="action close" href="${ACTION_DISMISS_WARNING}" aria-label="Dismiss">×</a></div></body></html>`
 }
 
 function escapeHtml(value: string): string {

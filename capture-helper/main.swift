@@ -296,6 +296,7 @@ final class MicRecorder: @unchecked Sendable {
     private let processingFailed = Atomic<Bool>(false)
     private let stopping = Atomic<Bool>(false)
     private(set) var isRunning = false
+    var savedFrames: UInt64 { persistedFrames.load(ordering: .acquiring) }
 
     init(sampleRate: Double, deviceIndex: Int?, chunkSeconds: Double?, chunkOverlapSeconds: Double) {
         self.sampleRate = sampleRate
@@ -551,7 +552,7 @@ private final class SystemWriterState: @unchecked Sendable {
     }
 }
 
-class SystemAudioRecorder: NSObject, SCStreamOutput {
+class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private var stream: SCStream?
     private let writerState = SystemWriterState()
     private let sampleRate: Double
@@ -583,9 +584,14 @@ class SystemAudioRecorder: NSObject, SCStreamOutput {
         config.channelCount = 1
         config.excludesCurrentProcessAudio = true
 
-        stream = SCStream(filter: filter, configuration: config, delegate: nil)
+        stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream!.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
         try await stream!.startCapture()
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        emitCaptureWarning(source: "system",
+            message: "System audio stopped. Stop this recording, then record again. (\(error.localizedDescription))")
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -766,6 +772,27 @@ func stopRecorders(_ mic: MicRecorder?, _ system: SystemAudioRecorder?) async th
     if let firstError { throw firstError }
 }
 
+/// A disconnected microphone reports no error: its audio just stops arriving.
+@MainActor
+func watchMicrophone(_ mic: MicRecorder) async {
+    let stalledSeconds = 4
+    var saved = mic.savedFrames
+    var idleSeconds = 0
+    while (try? await Task.sleep(nanoseconds: 1_000_000_000)) != nil {
+        let current = mic.savedFrames
+        if current != saved {
+            if idleSeconds >= stalledSeconds { emitCaptureWarning(source: "mic", message: "") }
+            idleSeconds = 0
+        } else {
+            idleSeconds += 1
+            if idleSeconds == stalledSeconds {
+                emitCaptureWarning(source: "mic", message: "The microphone stopped. Stop this recording, then record again.")
+            }
+        }
+        saved = current
+    }
+}
+
 // MARK: - Main
 
 if CommandLine.arguments.contains("--observe-meetings") {
@@ -835,9 +862,11 @@ Task { @MainActor in
     }
 
     emitCaptureReady(sources: captureSources(config.mode))
+    let microphoneWatch = micRecorder.map { mic in Task { await watchMicrophone(mic) } }
     DispatchQueue.global().async {
         stopSemaphore.wait()
         Task { @MainActor in
+            microphoneWatch?.cancel()
             emitCaptureStopAcknowledged()
             print("\n● Stopping...")
             do {

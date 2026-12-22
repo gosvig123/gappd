@@ -3,6 +3,7 @@
 .app-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); padding: var(--space-6) var(--page-gutter) 0; }
 .app-record-hint:empty { display: none; }
 .app-record-hint { max-width: 65ch; color: var(--color-text-soft); font-size: var(--font-size-small); }
+.app-record-hint.is-warning { color: var(--color-warning); }
 
 .app-record { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 

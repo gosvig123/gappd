@@ -31,13 +31,15 @@ const (
 	EventVideoEnded     EventName = "recording.videoEnded"
 	EventVideoFinalized EventName = "recording.videoFinalized"
 	EventVideoFailed    EventName = "recording.videoFailed"
+	// EventAudioWarning carries every current audio or disk warning as its error; no error clears them.
+	EventAudioWarning EventName = "recording.audioWarning"
 
 	recordingHeartbeatInterval = 30 * time.Second
 )
 
 // AllEventNames is the canonical enumeration of recording protocol events,
 // used by cmd/gen-protocol to generate the TypeScript protocol definitions.
-var AllEventNames = []EventName{EventStarted, EventStopping, EventCaptured, EventFailed, EventVideoCancelled, EventVideoSkipped, EventVideoStarted, EventVideoEnded, EventVideoFinalized, EventVideoFailed}
+var AllEventNames = []EventName{EventStarted, EventStopping, EventCaptured, EventFailed, EventVideoCancelled, EventVideoSkipped, EventVideoStarted, EventVideoEnded, EventVideoFinalized, EventVideoFailed, EventAudioWarning}
 
 type EventSink interface {
 	EmitRecordingEvent(EventName, db.Meeting, error) error
@@ -134,6 +136,8 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 	defer cancelCapture()
 	var live *livetranscript.Session
 	stopHeartbeat := func() {}
+	stopDiskWatch := func() {}
+	warnings := w.newWarnings(session)
 	var readyEventErr, stoppingEventErr error
 	var videoDone <-chan struct{}
 	if req.ScreenVideoEnabled && w.store != nil {
@@ -165,6 +169,9 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 				return
 			}
 			stopHeartbeat = w.startCaptureHeartbeat(session.meeting)
+			stopDiskWatch = warnings.watchDisk(sessionDir, cancelCapture)
+		case capture.NoticeWarning:
+			warnings.set(notice.Warning.Source, notice.Warning.Message)
 		case capture.NoticeStopRequested:
 			w.printStopping()
 			stoppingEventErr = session.emit(EventStopping, nil)
@@ -175,6 +182,7 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 	}, observe)
 	cancelCapture() // An unexpected audio exit must not leave the picker or video helper running.
 	stopHeartbeat()
+	stopDiskWatch()
 	if videoDone != nil {
 		<-videoDone
 	}

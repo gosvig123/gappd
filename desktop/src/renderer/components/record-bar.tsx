@@ -69,8 +69,8 @@ export function RecordBar({ view }: { view: AppView }) {
         </label>
         {!busy ? <button type="button" className="app-record-chip app-record-video" aria-label="Screen video" aria-pressed={videoEnabled ?? false} disabled={videoEnabled === null || saving || !view.canStart} onClick={() => void toggleVideo()} title={videoEnabled ? 'You choose a window or display when you record. Click to record audio only.' : 'Click to also record a window or display.'}>{videoEnabled ? <Monitor aria-hidden="true" /> : <MonitorOff aria-hidden="true" />}<span className="app-record-label">{videoEnabled ? 'Screen video on' : 'No screen video'}</span></button> : null}
       </div>
-      <div className="app-record-hint" role="status">
-        {error || (starting ? 'Starting recording…' : live || stopping ? video?.state === 'selecting' ? 'Choose a window or display in the macOS picker. Audio is recording.' : video?.state === 'recording' ? `Recording ${video.sourceType === 'window' ? 'window' : video.sourceType === 'display' ? 'display' : 'screen'} and audio` : video?.state === 'ended' ? 'Screen video ended. Audio continues.' : video && ['failed', 'cancelled', 'skipped'].includes(video.state) ? 'Audio only. Screen video did not start.' : stopping ? 'Saving your recording…' : 'Recording audio' : speech.note)}
+      <div className={cx('app-record-hint', view.recording.warning && 'is-warning')} role="status">
+        {error || view.recording.warning || (starting ? 'Starting recording…' : live || stopping ? video?.state === 'selecting' ? 'Choose a window or display in the macOS picker. Audio is recording.' : video?.state === 'recording' ? `Recording ${video.sourceType === 'window' ? 'window' : video.sourceType === 'display' ? 'display' : 'screen'} and audio` : video?.state === 'ended' ? 'Screen video ended. Audio continues.' : video && ['failed', 'cancelled', 'skipped'].includes(video.state) ? 'Audio only. Screen video did not start.' : stopping ? 'Saving your recording…' : 'Recording audio' : speech.note)}
       </div>
     </div>
   )
