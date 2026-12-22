@@ -1,10 +1,11 @@
 name: CI
 
 on:
-  # Branch pushes only: a release tag points at a commit that CI already tested on beta.
+  # Other branches run once, through their pull request. A release tag points at a commit already tested on beta.
   push:
     branches:
-      - '**'
+      - main
+      - beta
   pull_request:
 
 jobs:
@@ -43,10 +44,6 @@ jobs:
         run: npm ci
         working-directory: desktop
 
-      - name: Audit desktop production dependencies
-        run: npm audit --omit=dev
-        working-directory: desktop
-
       - name: Test desktop
         run: npm test
         working-directory: desktop
@@ -63,6 +60,11 @@ jobs:
         run: |
           mkdir -p ./build
           go build -o ./build/gappd ./cmd/gappd
+
+      # Last, because a new advisory fails this step without a code change and must not hide the checks above.
+      - name: Audit desktop production dependencies
+        run: npm audit --omit=dev
+        working-directory: desktop
 
   native-helpers:
     # The beta release workflow already builds these on every beta push.

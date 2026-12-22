@@ -23,7 +23,7 @@ Native runtimes and diarization models ship with the application. Managed setup 
 - release verification checks the packaged app and expected artifacts;
 - GitHub release publishing includes updater metadata and a generated release manifest.
 
-The release workflow runs no tests. A manual stable run first needs the latest CI `test-and-build` check on the tagged commit to have passed (`.github/scripts/require-ci-success.sh`): it waits up to 15 minutes for a CI run that is still going, and stops before building if CI failed or never ran. CI runs on branch pushes and pull requests, not on tags, so tag a commit that is already on `beta`. When a test fails on a commit that passed elsewhere, fix the test; rerun it only to prove that it is flaky.
+The release workflow runs no tests. A manual stable run first needs the latest CI `test-and-build` check on the tagged commit to have passed (`.github/scripts/require-ci-success.sh`): it waits up to 15 minutes for a CI run that is still going, and stops before building if CI failed or never ran. CI runs on pushes to `main` and `beta` and on pull requests, not on tags, so tag a commit that is already on `beta`. When a test fails on a commit that passed elsewhere, fix the test; rerun it only to prove that it is flaky.
 
 ### Release notes
 
