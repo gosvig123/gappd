@@ -171,7 +171,7 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 				cancelCapture()
 				return
 			}
-			stopHeartbeat = w.startCaptureHeartbeat(session.meeting)
+			stopHeartbeat = w.startCaptureHeartbeat(session.meeting.ID)
 			stopDiskWatch = warnings.watchDisk(sessionDir, cancelCapture)
 		case capture.NoticeWarning:
 			warnings.set(notice.Warning.Source, notice.Warning.Message)

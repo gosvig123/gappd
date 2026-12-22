@@ -14,6 +14,7 @@ const (
 	lowDiskBytes      = 1_000_000_000
 	fullDiskBytes     = 200_000_000 // Leaves room to finish the audio files and save the Meeting.
 	diskWarning       = "disk"
+	diskStopMessage   = "The disk is almost full. Gappd stopped this recording to save it."
 )
 
 // recordingWarnings keeps the current warning of each audio source and of the disk.
@@ -25,18 +26,22 @@ type recordingWarnings struct {
 }
 
 func (w meetingRecordingWorkflow) newWarnings(session recordingSession) *recordingWarnings {
-	// A private copy: the heartbeat writes the shared Meeting, and a failed reload must not lose a warning.
+	// A private copy: capture transitions write the shared Meeting, and a failed reload must not lose a warning.
 	meeting := *session.meeting
 	session.meeting, session.store = &meeting, nil
 	return &recordingWarnings{workflow: w, session: session, messages: map[string]string{}}
 }
 
-// set replaces the warning of one source; an empty message clears it.
+// set replaces the warning of one source; an empty message clears it. The disk stop message is final:
+// it drops the other warnings, because their advice to stop no longer applies.
 func (r *recordingWarnings) set(source, message string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.messages[source] == message {
+	if r.messages[source] == message || r.messages[diskWarning] == diskStopMessage {
 		return
+	}
+	if message == diskStopMessage {
+		clear(r.messages)
 	}
 	r.messages[source] = message
 	if r.workflow.events == nil && r.workflow.errOut != nil && message != "" {
@@ -71,9 +76,7 @@ func (r *recordingWarnings) watchDisk(dir string, stop func()) func() {
 			switch {
 			case err != nil:
 			case free < fullDiskBytes:
-				r.set("mic", "")
-				r.set("system", "")
-				r.set(diskWarning, "The disk is almost full. Gappd stopped this recording to save it.")
+				r.set(diskWarning, diskStopMessage)
 				stop()
 				return
 			case free < lowDiskBytes:
