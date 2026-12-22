@@ -25,6 +25,9 @@ type recordingWarnings struct {
 }
 
 func (w meetingRecordingWorkflow) newWarnings(session recordingSession) *recordingWarnings {
+	// A private copy: the heartbeat writes the shared Meeting, and a failed reload must not lose a warning.
+	meeting := *session.meeting
+	session.meeting, session.store = &meeting, nil
 	return &recordingWarnings{workflow: w, session: session, messages: map[string]string{}}
 }
 
@@ -45,6 +48,9 @@ func (r *recordingWarnings) set(source, message string) {
 			current = append(current, r.messages[source])
 		}
 	}
+	if r.messages["mic"] != "" || r.messages["system"] != "" {
+		current = append(current, "Stop this recording, then record again.")
+	}
 	var cause error
 	if len(current) > 0 {
 		cause = errors.New(strings.Join(current, " "))
@@ -61,24 +67,24 @@ func (r *recordingWarnings) watchDisk(dir string, stop func()) func() {
 		ticker := time.NewTicker(diskCheckInterval)
 		defer ticker.Stop()
 		for {
-			select {
-			case <-done:
-				return
-			case <-ticker.C:
-			}
-			var disk syscall.Statfs_t
-			if err := syscall.Statfs(dir, &disk); err != nil {
-				continue
-			}
-			switch free := disk.Bavail * uint64(disk.Bsize); {
+			free, err := freeDiskBytes(dir)
+			switch {
+			case err != nil:
 			case free < fullDiskBytes:
+				r.set("mic", "")
+				r.set("system", "")
 				r.set(diskWarning, "The disk is almost full. Gappd stopped this recording to save it.")
 				stop()
 				return
 			case free < lowDiskBytes:
-				r.set(diskWarning, "The disk is low on space. Free some space, or Gappd will stop this recording.")
+				r.set(diskWarning, "Low disk space. Free some, or Gappd will stop this recording.")
 			default:
 				r.set(diskWarning, "")
+			}
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
 			}
 		}
 	}()
@@ -86,4 +92,12 @@ func (r *recordingWarnings) watchDisk(dir string, stop func()) func() {
 		close(done)
 		<-stopped
 	}
+}
+
+func freeDiskBytes(dir string) (uint64, error) {
+	var disk syscall.Statfs_t
+	if err := syscall.Statfs(dir, &disk); err != nil {
+		return 0, err
+	}
+	return disk.Bavail * uint64(disk.Bsize), nil
 }

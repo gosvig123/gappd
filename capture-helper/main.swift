@@ -590,8 +590,7 @@ class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        emitCaptureWarning(source: "system",
-            message: "System audio stopped. Stop this recording, then record again. (\(error.localizedDescription))")
+        emitCaptureWarning(source: "system", message: "System audio stopped (\(error.localizedDescription)).")
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -786,7 +785,7 @@ func watchMicrophone(_ mic: MicRecorder) async {
         } else {
             idleSeconds += 1
             if idleSeconds == stalledSeconds {
-                emitCaptureWarning(source: "mic", message: "The microphone stopped. Stop this recording, then record again.")
+                emitCaptureWarning(source: "mic", message: "The microphone stopped.")
             }
         }
         saved = current

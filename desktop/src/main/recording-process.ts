@@ -1,6 +1,6 @@
 import type { spawn } from 'node:child_process'
 import type { RecordingEvent } from '../shared/generated/contracts'
-import { ignoresStopRequest, recordingEventOutcome, RECORDING_STATUS_ERROR, RECORDING_STATUS_IDLE, RECORDING_STATUS_STOPPING, needsRecordingRefresh } from '../shared/meeting-recording-workflow'
+import { ignoresStopRequest, recordingEventOutcome, RECORDING_STATUS_ERROR, RECORDING_STATUS_IDLE, RECORDING_STATUS_RECORDING, RECORDING_STATUS_STOPPING, needsRecordingRefresh } from '../shared/meeting-recording-workflow'
 import { streamCommand } from './app-protocol'
 import { requestDrains, resumeDrains } from './drain-coordinator'
 import { codedError } from './error-log'
@@ -34,7 +34,7 @@ export async function startRecording(input: { title: string; titleSource?: 'cale
 export function stopRecording(): void {
   if (!recordingChild || ignoresStopRequest(getRecordingState().status)) return
   dismissRecordingWarning()
-  setRecordingState({ ...getRecordingState(), status: RECORDING_STATUS_STOPPING })
+  setRecordingState({ ...getRecordingState(), status: RECORDING_STATUS_STOPPING, warning: undefined })
   recordingChild.kill('SIGINT')
 }
 
@@ -61,25 +61,33 @@ function childExited(child: RecordingChild): boolean {
 function recordingHandlers(title: string, onStarted?: (meetingId: string) => void) {
   return {
     onEvent(event: RecordingEvent) {
-      const next = recordingEventOutcome(event).state
       const current = getRecordingState()
-      if (event.type.startsWith('recording.video') || event.type === 'recording.audioWarning') next.status = current.status
-      if (event.type === 'recording.audioWarning') {
-        next.warning = event.error
-        if (event.error) showRecordingWarning(event.error)
-        else dismissRecordingWarning()
-      } else if (needsRecordingRefresh(next.status)) next.warning = current.warning
+      if (event.type === 'recording.audioWarning') return updateWarning(event.error)
+      const next = recordingEventOutcome(event).state
+      if (event.type.startsWith('recording.video')) next.status = current.status
+      if (needsRecordingRefresh(next.status)) next.warning = current.warning
       setRecordingState(next)
       if (event.type === 'recording.started') onStarted?.(event.meetingId)
       if (event.type === 'recording.captured') requestDrains()
+      if (event.type === 'recording.failed') dismissRecordingWarning()
       if (event.type === 'recording.captured' || event.type === 'recording.failed') finishRecording()
     },
-    onError(error: string) { finishRecording(); setRecordingState({ status: RECORDING_STATUS_ERROR, title, error }) },
+    onError(error: string) { finishRecording(); dismissRecordingWarning(); setRecordingState({ status: RECORDING_STATUS_ERROR, title, error }) },
     onExitWithoutTerminal() {
       finishRecording()
+      dismissRecordingWarning()
       if (getRecordingState().status !== RECORDING_STATUS_ERROR) setRecordingState({ status: RECORDING_STATUS_IDLE })
     },
   }
+}
+
+/** A warning that arrives after Stop is stale. The disk warning that stops a recording arrives before it stops. */
+function updateWarning(warning?: string): void {
+  const current = getRecordingState()
+  if (current.status !== RECORDING_STATUS_RECORDING) return
+  setRecordingState({ ...current, warning })
+  if (warning) showRecordingWarning(warning)
+  else dismissRecordingWarning()
 }
 
 function finishRecording(): void {

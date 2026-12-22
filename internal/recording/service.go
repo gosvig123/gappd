@@ -121,6 +121,9 @@ func (w meetingRecordingWorkflow) run(ctx context.Context, req Request) error {
 	if err != nil {
 		return err
 	}
+	if free, err := freeDiskBytes(sessionDir); err == nil && free < fullDiskBytes {
+		return errors.Join(fmt.Errorf("start recording: the disk is almost full (%d MB free); free some space, then record again", free/1_000_000), audioartifact.DeleteSessionUnder(w.baseDir, sessionDir))
+	}
 	meeting, err := w.startMeeting(req.Title, req.TitleSource, sessionDir, req.Language, req.SpeakerLabelsEnabled)
 	if err != nil {
 		return errors.Join(err, audioartifact.DeleteSessionUnder(w.baseDir, sessionDir))
