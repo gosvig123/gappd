@@ -34,6 +34,7 @@ const (
 	NoticeReady         NoticeKind = "ready"
 	NoticeStopRequested NoticeKind = "stop_requested"
 	NoticeAudioStart    NoticeKind = "audio_start"
+	NoticeWarning       NoticeKind = "warning"
 )
 
 type AudioStart struct {
@@ -41,8 +42,15 @@ type AudioStart struct {
 	HostSeconds float64
 }
 
+// Warning is a problem with one audio source while capture runs. An empty Message clears it.
+type Warning struct {
+	Source  string
+	Message string
+}
+
 type Notice struct {
 	AudioStart       AudioStart
+	Warning          Warning
 	Kind             NoticeKind
 	TranscriptEvents <-chan livetranscript.Event
 }
@@ -81,17 +89,17 @@ func (m Module) Run(ctx context.Context, input Input, observe Observe) (Result, 
 		return result, err
 	}
 	observe(Notice{Kind: NoticeReady, TranscriptEvents: process.events.output})
-	drainStarts := func() {
+	drainNotices := func() {
 		for {
 			select {
-			case started := <-process.audioStart:
-				observe(Notice{Kind: NoticeAudioStart, AudioStart: started})
+			case notice := <-process.notices:
+				observe(notice)
 			default:
 				return
 			}
 		}
 	}
-	defer drainStarts()
+	defer drainNotices()
 	if process.waited {
 		return result, process.finishUnexpected(process.waitErr)
 	}
@@ -99,8 +107,8 @@ func (m Module) Run(ctx context.Context, input Input, observe Observe) (Result, 
 captureRunning:
 	for {
 		select {
-		case started := <-process.audioStart:
-			observe(Notice{Kind: NoticeAudioStart, AudioStart: started})
+		case notice := <-process.notices:
+			observe(notice)
 		case waitErr := <-process.wait:
 			process.recordWait(waitErr)
 			return result, process.finishUnexpected(waitErr)

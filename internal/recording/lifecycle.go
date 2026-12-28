@@ -13,39 +13,34 @@ import (
 	"github.com/gappd-dev/gappd/internal/meetinglifecycle"
 )
 
-func (w meetingRecordingWorkflow) startCaptureHeartbeat(meeting *db.Meeting) func() {
+func (w meetingRecordingWorkflow) startCaptureHeartbeat(meetingID string) func() {
 	done := make(chan struct{})
 	stopped := make(chan struct{})
-	go w.runCaptureHeartbeat(meeting, done, stopped)
+	go w.runCaptureHeartbeat(meetingID, done, stopped)
 	return func() {
 		close(done)
 		<-stopped
 	}
 }
 
-func (w meetingRecordingWorkflow) runCaptureHeartbeat(meeting *db.Meeting, done <-chan struct{}, stopped chan<- struct{}) {
+func (w meetingRecordingWorkflow) runCaptureHeartbeat(meetingID string, done <-chan struct{}, stopped chan<- struct{}) {
 	defer close(stopped)
 	ticker := time.NewTicker(recordingHeartbeatInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			w.saveCaptureHeartbeat(meeting)
+			w.saveCaptureHeartbeat(meetingID)
 		case <-done:
 			return
 		}
 	}
 }
 
-func (w meetingRecordingWorkflow) saveCaptureHeartbeat(meeting *db.Meeting) {
-	result, err := w.lifecycle.Heartbeat(context.Background(), meeting.ID, time.Now())
-	if err != nil {
-		if w.errOut != nil {
-			fmt.Fprintf(w.errOut, "warning: update recording heartbeat: %v\n", err)
-		}
-		return
+func (w meetingRecordingWorkflow) saveCaptureHeartbeat(meetingID string) {
+	if _, err := w.lifecycle.Heartbeat(context.Background(), meetingID, time.Now()); err != nil && w.errOut != nil {
+		fmt.Fprintf(w.errOut, "warning: update recording heartbeat: %v\n", err)
 	}
-	*meeting = *result.Meeting
 }
 
 func (w meetingRecordingWorkflow) createSessionDir(title string) (string, error) {

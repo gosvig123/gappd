@@ -19,6 +19,17 @@ func emitAudioSourceStarted(source: String, hostSeconds: Double) {
     printAudioChunkEvent(AudioSourceStartedEvent(source: source, hostSeconds: hostSeconds))
 }
 
+/// An empty message clears the warning of that source.
+struct CaptureWarningEvent: Encodable {
+    let type = "capture_warning"
+    let source: String
+    let message: String
+}
+
+func emitCaptureWarning(source: String, message: String) {
+    printAudioChunkEvent(CaptureWarningEvent(source: source, message: message))
+}
+
 struct AudioChunkEvent: Encodable {
     let type = "audio_chunk"
     let source: String

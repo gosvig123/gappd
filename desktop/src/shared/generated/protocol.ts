@@ -19,5 +19,5 @@ export type ProcessingCapability = (typeof PROCESSING_CAPABILITIES)[number]
 export const MEETING_STATES = ['recording', 'pending', 'processing', 'completed', 'failed'] as const
 export type MeetingState = (typeof MEETING_STATES)[number]
 
-export const RECORDING_PROTOCOL_EVENT_TYPES = ['recording.started', 'recording.stopping', 'recording.captured', 'recording.failed', 'recording.videoCancelled', 'recording.videoSkipped', 'recording.videoStarted', 'recording.videoEnded', 'recording.videoFinalized', 'recording.videoFailed'] as const
+export const RECORDING_PROTOCOL_EVENT_TYPES = ['recording.started', 'recording.stopping', 'recording.captured', 'recording.failed', 'recording.videoCancelled', 'recording.videoSkipped', 'recording.videoStarted', 'recording.videoEnded', 'recording.videoFinalized', 'recording.videoFailed', 'recording.audioWarning'] as const
 export type RecordingProtocolEventType = (typeof RECORDING_PROTOCOL_EVENT_TYPES)[number]

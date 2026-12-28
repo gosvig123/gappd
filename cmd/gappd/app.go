@@ -92,6 +92,7 @@ func appRecordStartCmd() *cobra.Command {
 	cmd.Flags().StringVar(&language, "language", meetinglang.DefaultCode, "Apple Speech locale for transcript and summary")
 	cmd.Flags().BoolVar(&speakerLabelsEnabled, "speaker-labels-enabled", true, "Run speaker labeling before summary")
 	cmd.Flags().BoolVar(&screenVideoEnabled, "screen-video-enabled", false, "Ask for Screen video source for this Meeting")
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true // The desktop app shows stderr to the user.
 	return cmd
 }
 
