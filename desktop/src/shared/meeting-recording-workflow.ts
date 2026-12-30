@@ -1,6 +1,7 @@
 import type { RecordingEvent } from './generated/contracts'
 
-export { meetingStatusPillVisible, meetingStatusTone } from './generated/lifecycle'
+// @ts-ignore Node type stripping requires explicit TypeScript extension.
+export { meetingStatusPillVisible, meetingStatusTone } from './generated/lifecycle.ts'
 export const RECORDING_STATUS_IDLE = 'idle'
 export const RECORDING_STATUS_STARTING = 'starting'
 export const RECORDING_STATUS_RECORDING = 'recording'
@@ -28,7 +29,7 @@ function recordingStateFromEvent(event: RecordingEvent): RecordingState {
     case 'recording.videoFailed':
     case 'recording.audioWarning': return { ...base, status: RECORDING_STATUS_RECORDING }
     case 'recording.stopping': return { ...base, status: RECORDING_STATUS_STOPPING }
-    case 'recording.captured': return { ...base, status: RECORDING_STATUS_IDLE }
+    case 'recording.captured': return event.error ? { ...base, status: RECORDING_STATUS_ERROR, error: event.error } : { ...base, status: RECORDING_STATUS_IDLE }
     case 'recording.failed': return { ...base, status: RECORDING_STATUS_ERROR, error: event.error ?? recordingFailureMessage(event) }
   }
 }

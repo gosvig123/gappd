@@ -1,6 +1,7 @@
 package recording
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ const (
 	EventAudioWarning EventName = "recording.audioWarning"
 
 	recordingHeartbeatInterval = 30 * time.Second
+	interruptedMessage         = "The recording stopped. Everything until then is saved. Record again to continue."
 )
 
 // AllEventNames is the canonical enumeration of recording protocol events,
@@ -46,7 +48,7 @@ type EventSink interface {
 }
 
 type Request struct {
-	DeviceIdx            int
+	DeviceUID            string
 	Title                string
 	TitleSource          string // db.TitleSourceCalendar when Title is the Calendar event's title
 	Mode                 capture.CaptureMode
@@ -181,7 +183,7 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 		}
 	}
 	result, captureErr := w.capture.Run(captureCtx, capture.Input{
-		Mode: req.Mode, OutputDir: sessionDir, DeviceIndex: req.DeviceIdx,
+		Mode: req.Mode, OutputDir: sessionDir, DeviceUID: req.DeviceUID,
 	}, observe)
 	cancelCapture() // An unexpected audio exit must not leave the picker or video helper running.
 	stopHeartbeat()
@@ -199,7 +201,8 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 	if readyEventErr != nil {
 		captureErr = errors.Join(readyEventErr, captureErr)
 	}
-	if captureErr != nil {
+	interrupted := errors.Is(captureErr, capture.ErrInterrupted) && readyEventErr == nil && result.Artifacts.HasAudio()
+	if captureErr != nil && !interrupted {
 		failureErr := session.failCapture(captureErr)
 		w.finishLiveTranscript(live)
 		return errors.Join(failureErr, stoppingEventErr)
@@ -210,7 +213,11 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 		return errors.Join(err, stoppingEventErr)
 	}
 	w.finishLiveTranscript(live)
-	return errors.Join(session.emit(EventCaptured, nil), stoppingEventErr)
+	var notice error
+	if interrupted && ctx.Err() == nil { // A forced stop is still the stop the user asked for.
+		notice = errors.New(interruptedMessage)
+	}
+	return errors.Join(session.emit(EventCaptured, notice), stoppingEventErr, captureErr)
 }
 
 func (w meetingRecordingWorkflow) printRecordingStart(req Request, sessionDir string) {
@@ -218,7 +225,7 @@ func (w meetingRecordingWorkflow) printRecordingStart(req Request, sessionDir st
 		return
 	}
 	fmt.Fprintf(w.out, "● Recording to %s (press Ctrl-C to stop)\n", sessionDir)
-	fmt.Fprintf(w.out, "  mode: %s, device: [%d]\n\n", req.Mode, req.DeviceIdx)
+	fmt.Fprintf(w.out, "  mode: %s, device: %s\n\n", req.Mode, cmp.Or(req.DeviceUID, "macOS default"))
 }
 
 func (w meetingRecordingWorkflow) printStopping() {

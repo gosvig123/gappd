@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, Languages, Mic, Monitor, MonitorOff, Square } from 'lucide-react'
 import { TRANSCRIPTION_LANGUAGES } from '../../shared/transcription-languages'
 import type { AppView } from '../lib/app-view'
+import { audioInput } from '../lib/audio-input'
 import { cx } from './ui'
 
 /**
  * Recording is app chrome, so it sits at the top of every view. Record is the one
  * red control. The chips beside it name the audio input, the Meeting language and
  * Screen video in words; each select chip keeps a native select laid over it, so
- * the macOS menu, the keyboard and VoiceOver still work. The language applies to
- * the next Meeting and is remembered; it is locked while recording because the
- * Live Transcript cannot change language mid-run.
+ * the macOS menu, the keyboard and VoiceOver still work. The audio input and the
+ * language apply to the next Meeting and are remembered; both are locked while
+ * recording, because the capture helper and the Live Transcript read them once.
  */
 export function RecordBar({ view }: { view: AppView }) {
   const starting = view.recording.status === 'starting'
@@ -34,7 +35,8 @@ export function RecordBar({ view }: { view: AppView }) {
   }
   const speech = useSpeechLanguage(view.language)
   const language = TRANSCRIPTION_LANGUAGES.find((item) => item.code === view.language)
-  const deviceName = view.devices.find((device) => device.index === view.device)?.name ?? 'No audio input'
+  const deviceName = audioInput(view)?.name ?? 'No audio input'
+  const defaultInput = view.devices.find((device) => device.isDefault)?.name
   const chooseLanguage = (language: string) => { view.actions.setLanguage(language); speech.prepare(language) }
   const disabled = saving || starting || stopping || (live ? !view.canStop : !view.canStart)
   const video = view.meetings.find(meeting => meeting.id === view.recording.meetingId)?.status.video
@@ -51,12 +53,14 @@ export function RecordBar({ view }: { view: AppView }) {
           {live || stopping ? <Square aria-hidden="true" /> : <span className="app-record-dot" aria-hidden="true" />}
           {stopping ? 'Stopping…' : starting ? 'Starting…' : live ? `Stop · ${elapsed}` : 'Record'}
         </button>
-        <label className="app-record-chip" title={`Audio input: ${deviceName}`}>
+        <label className="app-record-chip" title={`Audio input: ${deviceName}.${busy ? ' Locked while recording. If it disconnects, Gappd switches to the macOS input.' : ''}`}>
           <Mic aria-hidden="true" />
           <span className="app-record-label">{deviceName}</span>
-          <ChevronDown className="app-record-caret" aria-hidden="true" />
-          <select value={view.device} onChange={(event) => view.actions.setDevice(Number(event.target.value))} disabled={starting || stopping} aria-label="Audio input">
-            {view.devices.map((device) => <option key={device.index} value={device.index}>{device.name}</option>)}
+          {busy ? null : <ChevronDown className="app-record-caret" aria-hidden="true" />}
+          <select value={view.device} onChange={(event) => view.actions.setDevice(event.target.value)} disabled={busy} aria-label="Audio input">
+            <option value="">{defaultInput ? `Same as macOS (${defaultInput})` : 'Same as macOS'}</option>
+            {view.device && !view.devices.some((device) => device.uid === view.device) ? <option value={view.device}>Your microphone (not connected)</option> : null}
+            {view.devices.map((device) => <option key={device.uid} value={device.uid}>{device.name}</option>)}
           </select>
         </label>
         <label className="app-record-chip" title={busy ? 'Meeting language. Locked while recording.' : 'Meeting language. Used for the transcript and notes.'}>

@@ -131,7 +131,7 @@ type MeetingActions = ReturnType<typeof useDashboardActions>
 type DashboardActions = MeetingActions & {
   start(eventSourceId?: string, title?: string): void
   stop(): void
-  setDevice(device: number): void
+  setDevice(device: string): void
   setLanguage(language: string): void
   openPermissionsSettings(): void
 }

@@ -58,15 +58,18 @@ type Notice struct {
 type Observe func(Notice)
 
 type Input struct {
-	Mode        CaptureMode
-	OutputDir   string
-	DeviceIndex int
+	Mode      CaptureMode
+	OutputDir string
+	DeviceUID string // Empty follows the macOS input device.
 }
 
 type Result struct {
 	Artifacts   audioartifact.Artifacts
 	StopWarning error
 }
+
+// ErrInterrupted means capture was running and ended without a clean stop. Audio up to then can be on disk.
+var ErrInterrupted = errors.New("capture stopped unexpectedly")
 
 type Module struct{}
 

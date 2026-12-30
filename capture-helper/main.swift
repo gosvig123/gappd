@@ -13,7 +13,7 @@ struct Config {
     let mode: CaptureMode
     let outputDir: String
     let sampleRate: Double
-    let deviceIndex: Int?
+    let deviceUID: String?
     let stopFile: String?
     let chunkSeconds: Double?
     let chunkOverlapSeconds: Double
@@ -24,7 +24,7 @@ func parseArgs() -> Config {
     var mode: CaptureMode = .both
     var outputDir = "."
     var sampleRate = 16000.0
-    var deviceIndex: Int? = nil
+    var deviceUID: String? = nil
     var stopFile: String? = nil
     var chunkSeconds: Double? = nil
     var chunkOverlapSeconds = 0.0
@@ -40,7 +40,7 @@ func parseArgs() -> Config {
         case "--sample-rate":
             i += 1; sampleRate = Double(args[i]) ?? 16000.0
         case "--device":
-            i += 1; deviceIndex = Int(args[i])
+            i += 1; deviceUID = args[i].isEmpty ? nil : args[i]
         case "--stop-file":
             i += 1; stopFile = args[i]
         case "--chunk-seconds":
@@ -64,7 +64,7 @@ func parseArgs() -> Config {
         i += 1
     }
     validateChunkConfig(seconds: chunkSeconds, overlap: chunkOverlapSeconds)
-    return Config(mode: mode, outputDir: outputDir, sampleRate: sampleRate, deviceIndex: deviceIndex,
+    return Config(mode: mode, outputDir: outputDir, sampleRate: sampleRate, deviceUID: deviceUID,
         stopFile: stopFile, chunkSeconds: chunkSeconds, chunkOverlapSeconds: chunkOverlapSeconds)
 }
 
@@ -108,11 +108,11 @@ func printUsage() {
       --mode <mic|system|both>  Capture mode (default: both)
       --output-dir <path>       Directory for output files
       --sample-rate <hz>        Sample rate (default: 16000)
-      --device <index>          Mic device index
+      --device <uid>            Mic device UID (default: the macOS input device)
       --stop-file <path>        Stop when this file appears
       --chunk-seconds <sec>     Emit finalized chunk WAV files and JSON events
       --chunk-overlap-seconds <sec> Total centered overlap between chunks
-      --list-devices            List available audio input devices
+      --list-devices            List available audio input devices as JSON
       --help                    Show this help
 
     Outputs:
@@ -141,50 +141,43 @@ func defaultInputDevice() -> AudioDeviceID? {
         mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     var size = UInt32(MemoryLayout<AudioDeviceID>.size)
     let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID)
-    return status == noErr ? deviceID : nil
+    return status == noErr && deviceID != kAudioObjectUnknown ? deviceID : nil
+}
+
+func inputDevices() -> [AudioDeviceID] {
+    var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+        mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size)
+    var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids)
+    return ids.filter(hasInputStreams)
+}
+
+func deviceString(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
+    var address = AudioObjectPropertyAddress(mSelector: selector,
+        mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var value: CFString?
+    var size = UInt32(MemoryLayout<CFString?>.size)
+    let status = withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(id, &address, 0, nil, &size, $0) }
+    return status == noErr ? value as String? : nil
+}
+
+struct InputDevice: Encodable {
+    let uid: String
+    let name: String
+    let isDefault: Bool
 }
 
 func listDevices() {
-    var address = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDevices,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain
-    )
-    var size: UInt32 = 0
-    AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size)
-    let count = Int(size) / MemoryLayout<AudioDeviceID>.size
-    var ids = [AudioDeviceID](repeating: 0, count: count)
-    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids)
-
-    var defaultID: AudioDeviceID = 0
-    var defAddr = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultInputDevice,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain
-    )
-    var defSize = UInt32(MemoryLayout<AudioDeviceID>.size)
-    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &defAddr, 0, nil, &defSize, &defaultID)
-
-    var idx = 0
-    for id in ids {
-        guard hasInputStreams(id) else { continue }
-
-        var nameAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceNameCFString,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var name: CFString?
-        var nameSize = UInt32(MemoryLayout<CFString?>.size)
-        let nameStatus = withUnsafeMutablePointer(to: &name) {
-            AudioObjectGetPropertyData(id, &nameAddr, 0, nil, &nameSize, $0)
+    let defaultID = defaultInputDevice()
+    let devices = inputDevices().compactMap { id in
+        deviceString(id, kAudioDevicePropertyDeviceUID).map {
+            InputDevice(uid: $0, name: deviceString(id, kAudioObjectPropertyName) ?? "Unknown", isDefault: id == defaultID)
         }
-
-        let deviceName = nameStatus == noErr ? name as String? ?? "Unknown" : "Unknown"
-        let def = id == defaultID ? " (default)" : ""
-        print("  [\(idx)] \(deviceName)\(def)")
-        idx += 1
     }
+    guard let data = try? JSONEncoder().encode(devices) else { exit(1) }
+    FileHandle.standardOutput.write(data)
 }
 
 // MARK: - WAV Writer
@@ -250,16 +243,19 @@ class WAVWriter {
     func writeRaw(data: Data) {
         fileHandle.write(data)
         dataSize += UInt32(data.count)
+        writeSizes()
         chunker?.write(data: data)
+    }
+
+    /// Runs on every write, so the file still opens after a crash or a forced quit.
+    private func writeSizes() {
+        for (offset, size) in [(4, dataSize + 36), (40, dataSize)] {
+            withUnsafeBytes(of: size.littleEndian) { _ = pwrite(fileHandle.fileDescriptor, $0.baseAddress, 4, off_t(offset)) }
+        }
     }
 
     func finalize() {
         chunker?.finish()
-        let fileSize = dataSize + 36
-        fileHandle.seek(toFileOffset: 4)
-        fileHandle.write(withUnsafeBytes(of: fileSize.littleEndian) { Data($0) })
-        fileHandle.seek(toFileOffset: 40)
-        fileHandle.write(withUnsafeBytes(of: dataSize.littleEndian) { Data($0) })
         fileHandle.closeFile()
     }
 }
@@ -279,7 +275,12 @@ final class MicRecorder: @unchecked Sendable {
     private var audioUnit: AudioUnit?
     private var writer: WAVWriter?
     private let sampleRate: Double
-    private let requestedDevice: Int?
+    private let requestedDevice: String?
+    private var openedDevice: AudioDeviceID?
+    private var usedDevices: [AudioDeviceID] = [] // Latest first.
+    private var failedDevices: Set<AudioDeviceID> = []
+    private let deviceQueue = DispatchQueue(label: "dev.gappd.capture.microphone-device")
+    private let finished = Atomic<Bool>(false)
     private let chunkSeconds: Double?
     private let chunkOverlapSeconds: Double
     private var targetFormat: AVAudioFormat?
@@ -291,61 +292,104 @@ final class MicRecorder: @unchecked Sendable {
     private let writeIndex = Atomic<Int>(0)
     private let persistedFrames = Atomic<UInt64>(0)
     private var reportedFirstSample = false
+    private var capturedUntil = 0.0
+    private let silentFrames = Atomic<UInt64>(0)
     private let droppedFrames = Atomic<UInt64>(0)
     private let renderError = Atomic<Int32>(0)
     private let processingFailed = Atomic<Bool>(false)
     private let stopping = Atomic<Bool>(false)
     private(set) var isRunning = false
     var savedFrames: UInt64 { persistedFrames.load(ordering: .acquiring) }
+    var silentSeconds: Double { Double(silentFrames.load(ordering: .acquiring)) / sampleRate }
+    var inputChanged: Bool { selectedDevice() != openedDevice }
+    /// A microphone that keeps its ID but changes its sample rate makes every later render fail.
+    var renderFailed: Bool { renderError.load(ordering: .acquiring) != 0 }
 
-    init(sampleRate: Double, deviceIndex: Int?, chunkSeconds: Double?, chunkOverlapSeconds: Double) {
+    init(sampleRate: Double, deviceUID: String?, chunkSeconds: Double?, chunkOverlapSeconds: Double) {
         self.sampleRate = sampleRate
-        self.requestedDevice = deviceIndex
+        self.requestedDevice = deviceUID
         self.chunkSeconds = chunkSeconds
         self.chunkOverlapSeconds = chunkOverlapSeconds
     }
 
-    private func selectedDevice() -> AudioDeviceID? {
-        guard let idx = requestedDevice else { return defaultInputDevice() }
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size: UInt32 = 0
-        AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size)
-        let count = Int(size) / MemoryLayout<AudioDeviceID>.size
-        var ids = [AudioDeviceID](repeating: 0, count: count)
-        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids)
+    /// The chosen microphone, then the macOS default, then every one used before: a new one must never displace one that works.
+    private func connectedDevices() -> [AudioDeviceID] {
+        let connected = inputDevices()
+        let chosen = requestedDevice.flatMap { uid in connected.first { deviceString($0, kAudioDevicePropertyDeviceUID) == uid } }
+        return ([chosen, defaultInputDevice()].compactMap { $0 } + usedDevices).filter(connected.contains)
+    }
 
-        let inputDevices = ids.filter(hasInputStreams)
+    private func selectedDevice() -> AudioDeviceID? { connectedDevices().first { !failedDevices.contains($0) } }
 
-        guard idx >= 0, idx < inputDevices.count else {
-            print("  warning: device index \(idx) out of range, using default")
-            return defaultInputDevice()
-        }
-        print("  mic device set to index \(idx)")
-        return inputDevices[idx]
+    /// The microphone in use when the preferred one is connected but failed.
+    var fallbackName: String? {
+        guard let openedDevice, let preferred = connectedDevices().first, preferred != openedDevice,
+              failedDevices.contains(preferred) else { return nil }
+        return deviceString(openedDevice, kAudioObjectPropertyName)
     }
 
     func start(outputPath: String) throws {
-        let unit = try makeAudioUnit()
-        let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
         let chunker = AudioChunker(source: "mic", outputDir: outputPathDirectory(outputPath), sampleRate: UInt32(sampleRate), seconds: chunkSeconds, overlapSeconds: chunkOverlapSeconds)
         do {
-            let source = try configure(unit, device: selectedDevice())
             writer = try WAVWriter(path: outputPath, sampleRate: UInt32(sampleRate), channels: 1, chunker: chunker)
-            audioUnit = unit
-            targetFormat = format
-            converter = AVAudioConverter(from: source, to: format)
-            try prepareBuffers(unit, format: source)
-            try require(AudioUnitInitialize(unit), "initialize microphone")
-            try require(AudioOutputUnitStart(unit), "start microphone")
-            isRunning = true
+            try openAvailable()
         } catch {
             try? stop()
             throw error
         }
+    }
+
+    /// Continues the same recording on the current microphone. The gap becomes silence, so both sides stay in sync.
+    /// A slow device blocks deviceQueue, never the main actor: Stop must always be able to finish the files.
+    func reopen(afterFailure: Bool) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            deviceQueue.async { [self] in
+                if afterFailure, let openedDevice { failedDevices.insert(openedDevice) }
+                close()
+                done.resume(with: Result { try openAvailable() })
+            }
+        }
+    }
+
+    private func openAvailable() throws {
+        if selectedDevice() == nil { failedDevices = [] } // Every microphone failed: try them all again.
+        var failure = captureError("no microphone is connected")
+        while let device = selectedDevice() {
+            do { return try open(device) } catch {
+                close()
+                failedDevices.insert(device)
+                failure = error as NSError
+            }
+        }
+        throw failure
+    }
+
+    private func open(_ device: AudioDeviceID) throws {
+        let unit = try makeAudioUnit()
+        audioUnit = unit
+        let source = try configure(unit, device: device)
+        let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
+        targetFormat = format
+        converter = AVAudioConverter(from: source, to: format)
+        try prepareBuffers(unit, format: source)
+        try require(AudioUnitInitialize(unit), "initialize microphone")
+        try require(AudioOutputUnitStart(unit), "start microphone")
+        openedDevice = device
+        usedDevices = [device] + usedDevices.filter { $0 != device }
+        isRunning = true
+    }
+
+    private func close() {
+        if let audioUnit {
+            AudioOutputUnitStop(audioUnit)
+            AudioUnitUninitialize(audioUnit)
+            AudioComponentInstanceDispose(audioUnit)
+        }
+        audioUnit = nil
+        openedDevice = nil
+        isRunning = false
+        stopping.store(true, ordering: .releasing)
+        writerQueue.sync {} // Waits until every captured buffer is written.
     }
 
     func restart() throws {
@@ -366,18 +410,16 @@ final class MicRecorder: @unchecked Sendable {
     }
 
     func stop() throws {
-        if let audioUnit {
-            AudioOutputUnitStop(audioUnit)
-            AudioUnitUninitialize(audioUnit)
-            AudioComponentInstanceDispose(audioUnit)
-        }
-        audioUnit = nil
-        isRunning = false
-        stopping.store(true, ordering: .releasing)
+        let end = hostSeconds(mach_absolute_time())
+        let idle = DispatchSemaphore(value: 0)
+        deviceQueue.async { [self] in close(); idle.signal() }
+        _ = idle.wait(timeout: .now() + 1) // A device that is still opening must not delay saving; the process exits next.
+        finished.store(true, ordering: .releasing)
         writerQueue.sync {
+            // The microphone may still be missing. Normal delivery delay is far below 1 s and needs no silence.
+            if capturedUntil > 0, end - capturedUntil > 1 { writeSilence(until: end) }
             writer?.finalize()
             writer = nil
-            converter = nil
         }
         let dropped = droppedFrames.load(ordering: .acquiring)
         let status = renderError.load(ordering: .acquiring)
@@ -397,17 +439,16 @@ final class MicRecorder: @unchecked Sendable {
         return unit
     }
 
-    private func configure(_ unit: AudioUnit, device: AudioDeviceID?) throws -> AVAudioFormat {
+    private func configure(_ unit: AudioUnit, device: AudioDeviceID) throws -> AVAudioFormat {
         var enabled: UInt32 = 1
         var disabled: UInt32 = 0
         try require(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1,
             &enabled, UInt32(MemoryLayout.size(ofValue: enabled))), "enable microphone input")
         try require(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0,
             &disabled, UInt32(MemoryLayout.size(ofValue: disabled))), "disable microphone output")
-        if var device {
-            try require(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-                &device, UInt32(MemoryLayout.size(ofValue: device))), "select microphone")
-        }
+        var device = device
+        try require(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+            &device, UInt32(MemoryLayout.size(ofValue: device))), "select microphone")
         let format = try nativeFormat(unit)
         var stream = format.streamDescription.pointee
         try require(AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1,
@@ -437,18 +478,16 @@ final class MicRecorder: @unchecked Sendable {
         _ = AudioUnitGetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0,
             &maximumFrames, &size)
         let capacity = AVAudioFrameCount(maximumFrames)
-        let pool = (0..<8).compactMap { _ in MicBuffer(format, capacity: capacity) }
-        guard pool.count == 8, let scratch = MicBuffer(format, capacity: capacity) else {
+        let pool = (0..<32).compactMap { _ in MicBuffer(format, capacity: capacity) }
+        guard pool.count == 32, let scratch = MicBuffer(format, capacity: capacity) else {
             throw captureError("microphone buffers unavailable")
         }
         buffers = pool
         scratchBuffer = scratch
         readIndex.store(0, ordering: .relaxed)
         writeIndex.store(0, ordering: .relaxed)
-        persistedFrames.store(0, ordering: .relaxed)
-        droppedFrames.store(0, ordering: .relaxed)
+        silentFrames.store(0, ordering: .relaxed)
         renderError.store(0, ordering: .relaxed)
-        processingFailed.store(false, ordering: .relaxed)
         stopping.store(false, ordering: .relaxed)
         writerQueue.async { [self] in processBuffers() }
     }
@@ -478,9 +517,9 @@ final class MicRecorder: @unchecked Sendable {
 
     private func processBuffers() {
         while true {
+            let last = stopping.load(ordering: .acquiring) || finished.load(ordering: .acquiring)
             drainBuffers()
-            let empty = readIndex.load(ordering: .acquiring) == writeIndex.load(ordering: .acquiring)
-            if stopping.load(ordering: .acquiring) && empty { return }
+            if last { return }
             Thread.sleep(forTimeInterval: 0.001)
         }
     }
@@ -490,16 +529,36 @@ final class MicRecorder: @unchecked Sendable {
             let read = readIndex.load(ordering: .relaxed)
             guard read != writeIndex.load(ordering: .acquiring) else { return }
             let buffer = buffers[read]
+            // Any pause becomes silence, so both sides stay in sync.
+            if capturedUntil > 0, buffer.hostTime != 0, hostSeconds(buffer.hostTime) - capturedUntil > 0.1 {
+                writeSilence(until: hostSeconds(buffer.hostTime))
+            }
             let persisted = writeConverted(buffer.pcm)
             if persisted > 0 {
+                // A missing or backward timestamp must not count saved audio as a pause.
+                let start = max(capturedUntil, buffer.hostTime == 0 ? 0 : hostSeconds(buffer.hostTime))
+                if start > 0 { capturedUntil = start + Double(buffer.pcm.frameLength) / buffer.pcm.format.sampleRate }
                 if !reportedFirstSample && buffer.hostTime != 0 {
                     reportedFirstSample = true
-                    emitAudioSourceStarted(source: "mic", hostSeconds: Double(AudioConvertHostTimeToNanos(buffer.hostTime)) / 1_000_000_000)
+                    emitAudioSourceStarted(source: "mic", hostSeconds: hostSeconds(buffer.hostTime))
                 }
                 persistedFrames.wrappingAdd(persisted, ordering: .releasing)
             }
             readIndex.store((read + 1) % buffers.count, ordering: .releasing)
         }
+    }
+
+    private func writeSilence(until end: Double) {
+        var missing = Int((end - capturedUntil) * sampleRate)
+        while missing > 0 {
+            let frames = min(missing, Int(sampleRate))
+            writer?.writeRaw(data: Data(count: frames * 2))
+            missing -= frames
+        }
+    }
+
+    private func hostSeconds(_ hostTime: UInt64) -> Double {
+        Double(AudioConvertHostTimeToNanos(hostTime)) / 1_000_000_000
     }
 
     private func writeConverted(_ input: AVAudioPCMBuffer) -> UInt64 {
@@ -524,6 +583,12 @@ final class MicRecorder: @unchecked Sendable {
             return 0
         }
         writer?.write(pcmBuffer: output)
+        let samples = UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))
+        if samples.allSatisfy({ abs($0) * 32767 < 1 }) {
+            silentFrames.wrappingAdd(UInt64(samples.count), ordering: .releasing)
+        } else {
+            silentFrames.store(0, ordering: .releasing)
+        }
         return UInt64(output.frameLength)
     }
 
@@ -771,24 +836,37 @@ func stopRecorders(_ mic: MicRecorder?, _ system: SystemAudioRecorder?) async th
     if let firstError { throw firstError }
 }
 
-/// A disconnected microphone reports no error: its audio just stops arriving.
+/// Keeps the recording on a working microphone. A disconnected one reports no error: its audio just stops arriving.
 @MainActor
 func watchMicrophone(_ mic: MicRecorder) async {
-    let stalledSeconds = 4
+    let stalledSeconds = 4.0
+    let silentWarningSeconds = 15.0 // Working microphones never sent 10 s of exact zeros in 42 real recordings.
     var saved = mic.savedFrames
-    var idleSeconds = 0
-    while (try? await Task.sleep(nanoseconds: 1_000_000_000)) != nil {
-        let current = mic.savedFrames
-        if current != saved {
-            if idleSeconds >= stalledSeconds { emitCaptureWarning(source: "mic", message: "") }
-            idleSeconds = 0
-        } else {
-            idleSeconds += 1
-            if idleSeconds == stalledSeconds {
-                emitCaptureWarning(source: "mic", message: "The microphone stopped.")
-            }
+    var audioAt = ProcessInfo.processInfo.systemUptime
+    var openedAt = audioAt
+    var warning = ""
+    while (try? await Task.sleep(nanoseconds: 250_000_000)) != nil {
+        let now = ProcessInfo.processInfo.systemUptime
+        if mic.savedFrames != saved {
+            saved = mic.savedFrames
+            audioAt = now
         }
-        saved = current
+        let quiet = now - audioAt
+        let broken = mic.inputChanged || (mic.renderFailed && quiet > 0)
+        if (broken && now - openedAt >= 1) || min(quiet, now - openedAt) >= stalledSeconds {
+            do { try await mic.reopen(afterFailure: quiet >= stalledSeconds) } catch { stderrPrint("warning: could not reopen the microphone: \(error.localizedDescription)") }
+            openedAt = ProcessInfo.processInfo.systemUptime
+        }
+        var current = ""
+        if quiet >= stalledSeconds {
+            current = "The microphone stopped. Gappd is trying to reconnect it."
+        } else if mic.silentSeconds >= silentWarningSeconds {
+            current = "The microphone sends only silence. Check that it is on and not muted."
+        } else if let name = mic.fallbackName {
+            current = "Your microphone does not work. Gappd is recording from \(name)."
+        }
+        if current != warning { emitCaptureWarning(source: "mic", message: current) }
+        warning = current
     }
 }
 
@@ -809,7 +887,7 @@ if config.mode == .system || config.mode == .both {
 }
 
 let micRecorder: MicRecorder? = (config.mode == .mic || config.mode == .both)
-    ? MicRecorder(sampleRate: config.sampleRate, deviceIndex: config.deviceIndex, chunkSeconds: config.chunkSeconds,
+    ? MicRecorder(sampleRate: config.sampleRate, deviceUID: config.deviceUID, chunkSeconds: config.chunkSeconds,
         chunkOverlapSeconds: config.chunkOverlapSeconds) : nil
 
 let systemRecorder: SystemAudioRecorder? = (config.mode == .system || config.mode == .both)

@@ -1,4 +1,4 @@
-import type { Device, RecordingState } from '../shared/contracts'
+import type { RecordingState } from '../shared/contracts'
 import type { StartRecordingInput } from '../shared/ipc-contract'
 import { canStartRecordingStatus, RECORDING_STATUS_IDLE, RECORDING_STATUS_STARTING } from '../shared/meeting-recording-workflow'
 import { calendarMeetingTitle, genericMeetingTitle } from '../shared/meeting-title'
@@ -58,8 +58,7 @@ export async function startMeetingRecordingWorkflow(input: RecordingWorkflowInpu
 async function runStartMeetingRecordingWorkflow(input: RecordingWorkflowInput, title?: string): Promise<RecordingState> {
   let drainsPaused = false
   try {
-    const selectedDevice = selectedDeviceIndex(await getDevices(), input.device)
-    if (selectedDevice === null) throw codedError(NO_INPUT_DEVICE_ERROR, 'NO_INPUT_DEVICE', { expected: true })
+    if (!(await getDevices()).length) throw codedError(NO_INPUT_DEVICE_ERROR, 'NO_INPUT_DEVICE', { expected: true })
     const permissionError = capturePermissionError(await requestCapturePermissions())
     if (permissionError) throw permissionError
     const calendar = await prepareCalendar(input.eventSourceId, !title)
@@ -67,7 +66,7 @@ async function runStartMeetingRecordingWorkflow(input: RecordingWorkflowInput, t
     await pauseDrains('recording')
     drainsPaused = true
     if (shuttingDown) throw codedError('Gappd is closing.', 'APP_SHUTTING_DOWN', { expected: true })
-    await startRecording({ ...recordingTitle(title, calendar?.event?.title, input.fallbackTitle), device: selectedDevice, mode: input.mode ?? DEFAULT_CAPTURE_MODE,
+    await startRecording({ ...recordingTitle(title, calendar?.event?.title, input.fallbackTitle), device: input.device ?? preferredDevice, mode: input.mode ?? DEFAULT_CAPTURE_MODE,
       language: recordingLanguage(input.language), speakerLabelsEnabled: input.speakerLabelsEnabled ?? getStartupSettings().speakerLabelsEnabled,
       screenVideoEnabled: getStartupSettings().screenVideoEnabled },
     (id) => {
@@ -96,12 +95,6 @@ export function stopMeetingRecordingWorkflow(): RecordingState {
   return getRecordingState()
 }
 
-function selectedDeviceIndex(devices: Device[], requested?: number): number | null {
-  if (!devices.length) return null
-  if (requested === undefined) return devices[0].index
-  return devices.some((device) => device.index === requested) ? requested : devices[0].index
-}
-
 /** A title the caller chose wins; then the Calendar event's title, which the AI title never replaces. */
 function recordingTitle(title?: string, eventTitle?: string, fallbackTitle?: string): { title: string; titleSource?: 'calendar' } {
   if (title) return { title }
@@ -115,6 +108,13 @@ let preferredLanguage = DEFAULT_TRANSCRIPTION_LANGUAGE
 
 export function setPreferredRecordingLanguage(language: string): void {
   preferredLanguage = language.trim() || DEFAULT_TRANSCRIPTION_LANGUAGE
+}
+
+/** The microphone UID chosen in the record bar, for the same recordings. Empty follows the macOS input device. */
+let preferredDevice = ''
+
+export function setPreferredRecordingDevice(device: string): void {
+  preferredDevice = device
 }
 
 function recordingLanguage(language?: string): string {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { RECORDING_STATUS_RECORDING } from '../../shared/meeting-recording-workflow'
 import type { AppView } from '../lib/app-view'
+import { audioInput } from '../lib/audio-input'
 import { Button } from './ui'
 
 const TEST_TITLE = 'Test recording'
@@ -62,7 +63,7 @@ export function SetupTestRecording({ view }: { view: AppView }) {
   }, [phase])
 
   const start = () => { setPhase({ name: 'starting' }); view.actions.start(undefined, TEST_TITLE) }
-  const microphone = view.devices.find((device) => device.index === view.device)?.name ?? 'the selected microphone'
+  const microphone = audioInput(view)?.name ?? 'the selected microphone'
   const open = (meetingId: string) => <Button onClick={() => view.actions.openMeeting(meetingId)}>Open test recording</Button>
 
   switch (phase.name) {

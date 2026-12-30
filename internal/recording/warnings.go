@@ -53,7 +53,7 @@ func (r *recordingWarnings) set(source, message string) {
 			current = append(current, r.messages[source])
 		}
 	}
-	if r.messages["mic"] != "" || r.messages["system"] != "" {
+	if r.messages["system"] != "" { // The capture helper reconnects the microphone itself.
 		current = append(current, "Stop this recording, then record again.")
 	}
 	var cause error

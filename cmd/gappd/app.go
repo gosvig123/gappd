@@ -45,7 +45,7 @@ func appDevicesCmd() *cobra.Command {
 			}
 			out := make([]appprotocol.Device, 0, len(devices))
 			for _, device := range devices {
-				out = append(out, appprotocol.Device{Index: device.Index, Name: device.Name})
+				out = append(out, appprotocol.Device(device))
 			}
 			return writeJSON(appprotocol.DevicesResponse{Devices: out})
 		},
@@ -70,7 +70,7 @@ func appRecordCmd() *cobra.Command {
 }
 
 func appRecordStartCmd() *cobra.Command {
-	var deviceIdx int
+	var deviceUID string
 	var title string
 	var titleSource string
 	var mode string
@@ -82,10 +82,10 @@ func appRecordStartCmd() *cobra.Command {
 		Use:   "start",
 		Short: "Start a recording for the desktop app",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runRecording(recording.Request{DeviceIdx: deviceIdx, Title: title, TitleSource: titleSource, Mode: capture.CaptureMode(mode), Language: language, SpeakerLabelsEnabled: &speakerLabelsEnabled, ScreenVideoEnabled: screenVideoEnabled})
+			return runRecording(recording.Request{DeviceUID: deviceUID, Title: title, TitleSource: titleSource, Mode: capture.CaptureMode(mode), Language: language, SpeakerLabelsEnabled: &speakerLabelsEnabled, ScreenVideoEnabled: screenVideoEnabled})
 		},
 	}
-	cmd.Flags().IntVar(&deviceIdx, "device", 0, "Audio device index")
+	cmd.Flags().StringVar(&deviceUID, "device", "", "Audio device UID (default: the macOS input device)")
 	cmd.Flags().StringVar(&title, "title", "", "Session title")
 	cmd.Flags().StringVar(&titleSource, "title-source", "", "Where the title came from: calendar keeps it when notes are ready")
 	cmd.Flags().StringVar(&mode, "mode", string(capture.ModeBoth), "Capture mode: mic, system, or both")
