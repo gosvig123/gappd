@@ -85,6 +85,9 @@ case "$scenario" in
     write_requested
     exit 0
     ;;
+  unexpected-empty)
+    exit 0
+    ;;
   unexpected-error)
     write_requested
     exit 9

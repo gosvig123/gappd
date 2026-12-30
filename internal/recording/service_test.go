@@ -2,6 +2,7 @@ package recording
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -39,7 +40,7 @@ func TestRunCompletesFullLifecycleWithCaptureModule(t *testing.T) {
 	assertEventNames(t, events, EventStarted, EventStopping, EventCaptured)
 }
 
-func TestRunFailsUnexpectedCaptureExit(t *testing.T) {
+func TestRunKeepsAudioAfterUnexpectedCaptureExit(t *testing.T) {
 	setRecordingCaptureHelper(t, "unexpected")
 	store := openTestDB(t)
 	defer store.Close()
@@ -52,8 +53,29 @@ func TestRunFailsUnexpectedCaptureExit(t *testing.T) {
 		t.Fatalf("Run() error = %v", err)
 	}
 	meeting := latestMeeting(t, store)
-	if meeting.CaptureStatus != db.CaptureStatusFailed {
-		t.Fatalf("capture_status = %q", meeting.CaptureStatus)
+	if meeting.CaptureStatus != db.CaptureStatusCaptured || meeting.ProcessingStatus != db.ProcessingStatusPending || meeting.Transcript != nil {
+		t.Fatalf("status = %q/%q, transcript = %v; want saved audio waiting for a full transcript", meeting.CaptureStatus, meeting.ProcessingStatus, meeting.Transcript)
+	}
+	assertEventNames(t, events, EventStarted, EventCaptured)
+	if err := events.events[1].err; err == nil || err.Error() != interruptedMessage {
+		t.Fatalf("captured event error = %v", err)
+	}
+}
+
+func TestRunFailsUnexpectedCaptureExitWithoutAudio(t *testing.T) {
+	setRecordingCaptureHelper(t, "unexpected-empty")
+	store := openTestDB(t)
+	defer store.Close()
+	events := &recordingEvents{}
+	lifecycle := meetinglifecycle.New(store)
+	service := New(lifecycle, livetranscript.New(store, lifecycle, fakeTranscriber{}))
+	service.BaseDir, service.Events = t.TempDir(), events
+
+	if err := service.run(context.Background(), Request{Title: "No audio"}); !errors.Is(err, capture.ErrInterrupted) {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if status := latestMeeting(t, store).CaptureStatus; status != db.CaptureStatusFailed {
+		t.Fatalf("capture_status = %q", status)
 	}
 	assertEventNames(t, events, EventStarted, EventFailed)
 }

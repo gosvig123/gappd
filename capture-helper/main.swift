@@ -243,16 +243,19 @@ class WAVWriter {
     func writeRaw(data: Data) {
         fileHandle.write(data)
         dataSize += UInt32(data.count)
+        writeSizes()
         chunker?.write(data: data)
+    }
+
+    /// Runs on every write, so the file still opens after a crash or a forced quit.
+    private func writeSizes() {
+        for (offset, size) in [(4, dataSize + 36), (40, dataSize)] {
+            withUnsafeBytes(of: size.littleEndian) { _ = pwrite(fileHandle.fileDescriptor, $0.baseAddress, 4, off_t(offset)) }
+        }
     }
 
     func finalize() {
         chunker?.finish()
-        let fileSize = dataSize + 36
-        fileHandle.seek(toFileOffset: 4)
-        fileHandle.write(withUnsafeBytes(of: fileSize.littleEndian) { Data($0) })
-        fileHandle.seek(toFileOffset: 40)
-        fileHandle.write(withUnsafeBytes(of: dataSize.littleEndian) { Data($0) })
         fileHandle.closeFile()
     }
 }
@@ -275,6 +278,7 @@ final class MicRecorder: @unchecked Sendable {
     private let requestedDevice: String?
     private var openedDevice: AudioDeviceID?
     private var workingDevice: AudioDeviceID?
+    private var framesAtOpen: UInt64 = 0
     private var failedDevices: Set<AudioDeviceID> = []
     private let deviceQueue = DispatchQueue(label: "dev.gappd.capture.microphone-device")
     private let finished = Atomic<Bool>(false)
@@ -334,7 +338,7 @@ final class MicRecorder: @unchecked Sendable {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             deviceQueue.async { [self] in
                 if let openedDevice {
-                    if afterFailure { failedDevices.insert(openedDevice) } else { workingDevice = openedDevice }
+                    if afterFailure { failedDevices.insert(openedDevice) } else if savedFrames > framesAtOpen { workingDevice = openedDevice }
                 }
                 close()
                 done.resume(with: Result { try openAvailable() })
@@ -356,6 +360,7 @@ final class MicRecorder: @unchecked Sendable {
     }
 
     private func open(_ device: AudioDeviceID) throws {
+        framesAtOpen = savedFrames
         let unit = try makeAudioUnit()
         audioUnit = unit
         let source = try configure(unit, device: device)

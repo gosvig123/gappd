@@ -36,6 +36,7 @@ const (
 	EventAudioWarning EventName = "recording.audioWarning"
 
 	recordingHeartbeatInterval = 30 * time.Second
+	interruptedMessage         = "The recording stopped. Everything until then is saved. Record again to continue."
 )
 
 // AllEventNames is the canonical enumeration of recording protocol events,
@@ -200,7 +201,8 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 	if readyEventErr != nil {
 		captureErr = errors.Join(readyEventErr, captureErr)
 	}
-	if captureErr != nil {
+	interrupted := errors.Is(captureErr, capture.ErrInterrupted) && readyEventErr == nil && result.Artifacts.HasAudio()
+	if captureErr != nil && !interrupted {
 		failureErr := session.failCapture(captureErr)
 		w.finishLiveTranscript(live)
 		return errors.Join(failureErr, stoppingEventErr)
@@ -211,7 +213,11 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 		return errors.Join(err, stoppingEventErr)
 	}
 	w.finishLiveTranscript(live)
-	return errors.Join(session.emit(EventCaptured, nil), stoppingEventErr)
+	var notice error
+	if interrupted && ctx.Err() == nil { // A forced stop is still the stop the user asked for.
+		notice = errors.New(interruptedMessage)
+	}
+	return errors.Join(session.emit(EventCaptured, notice), stoppingEventErr, captureErr)
 }
 
 func (w meetingRecordingWorkflow) printRecordingStart(req Request, sessionDir string) {

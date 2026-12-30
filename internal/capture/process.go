@@ -183,11 +183,11 @@ func (p *captureProcess) finishUnexpected(waitErr error) error {
 }
 
 func (p *captureProcess) unexpectedError(waitErr, finishErr error) error {
-	unexpected := fmt.Errorf("capture stopped unexpectedly")
+	unexpected := ErrInterrupted
 	if exitErr := p.exitError(waitErr); exitErr != nil {
-		unexpected = fmt.Errorf("capture stopped unexpectedly: %w", exitErr)
+		unexpected = fmt.Errorf("%w: %w", ErrInterrupted, exitErr)
 	} else if detail := strings.TrimSpace(p.stderr.String()); detail != "" {
-		unexpected = fmt.Errorf("capture stopped unexpectedly: %s", detail)
+		unexpected = fmt.Errorf("%w: %s", ErrInterrupted, detail)
 	}
 	return errors.Join(unexpected, finishErr)
 }

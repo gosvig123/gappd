@@ -68,6 +68,9 @@ type Result struct {
 	StopWarning error
 }
 
+// ErrInterrupted means capture was running and ended without a clean stop. Audio up to then can be on disk.
+var ErrInterrupted = errors.New("capture stopped unexpectedly")
+
 type Module struct{}
 
 func New() Module { return Module{} }

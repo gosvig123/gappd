@@ -61,7 +61,7 @@ One anonymous description of one failure in the app (step, error type and code, 
 ## Relationships
 
 - A Gappd identity and a **Google Calendar connection** are separate and neither gates local app features.
-- A recording uses the chosen microphone, else the macOS input device, else the last one that worked. When that microphone disconnects, fails or changes its format, the same recording continues on the next one; every pause is saved as silence, so `mic.wav` and `system.wav` stay in sync.
+- A recording uses the chosen microphone, else the macOS input device, else the last one that worked. When that microphone disconnects, fails or changes its format, the same recording continues on the next one; every pause is saved as silence, so `mic.wav` and `system.wav` stay in sync. If the capture helper dies mid-recording, the audio up to then stays readable and the Meeting is captured and transcribed; it fails only when no audio was saved.
 - **Screen video** is enabled before a Meeting and requires a fresh source choice for each Meeting; video failure does not stop its audio recording, and deleting the Meeting removes its managed video but not any exported copy.
 - A finalized **Screen video** is encoded again as AV1 in the background (AC power, no Meeting recording) with the same timeline; the AV1 copy (`screen.mp4`) replaces the captured movie only when it is complete and smaller. Movies compacted earlier as HEVC stay as they are. Replay and export never need an AV1 hardware decoder, so M1 and M2 Macs play and export AV1 too.
 - Live Transcript chunks are provisional copies of the Meeting audio; they are deleted when the recording ends, and a background pass deletes leftovers of interrupted recordings.

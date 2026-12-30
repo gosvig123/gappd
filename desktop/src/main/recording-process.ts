@@ -69,6 +69,7 @@ function recordingHandlers(title: string, onStarted?: (meetingId: string) => voi
       setRecordingState(next)
       if (event.type === 'recording.started') onStarted?.(event.meetingId)
       if (event.type === 'recording.captured') requestDrains()
+      if (event.type === 'recording.captured' && event.error) showRecordingWarning(event.error)
       if (event.type === 'recording.failed') dismissRecordingWarning()
       if (event.type === 'recording.captured' || event.type === 'recording.failed') finishRecording()
     },
