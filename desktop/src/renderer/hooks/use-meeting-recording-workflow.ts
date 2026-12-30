@@ -9,6 +9,7 @@ const MEDIA_DEVICE_CHANGE_EVENT = 'devicechange'
 const VISIBLE_DOCUMENT_STATE = 'visible'
 const VISIBILITY_CHANGE_EVENT = 'visibilitychange'
 const WINDOW_FOCUS_EVENT = 'focus'
+const AUDIO_INPUT_STORAGE_KEY = 'gappd.audioInput'
 const TRANSCRIPTION_LANGUAGE_STORAGE_KEY = 'gappd.transcriptionLanguage'
 
 type RecordingWorkflowEffects = {
@@ -18,14 +19,14 @@ type RecordingWorkflowEffects = {
 
 type RecordingWorkflowState = {
   devices: Device[]
-  device: number
+  device: string
   language: string
   recording: RecordingState
   recoveringStale: boolean
   staleRecoveryNotice: string | null
 }
 
-const INITIAL_RECORDING_WORKFLOW_STATE: RecordingWorkflowState = { devices: [], device: 0, language: savedTranscriptionLanguage(), recording: { status: RECORDING_STATUS_IDLE }, recoveringStale: false, staleRecoveryNotice: null }
+const INITIAL_RECORDING_WORKFLOW_STATE: RecordingWorkflowState = { devices: [], device: savedAudioInput(), language: savedTranscriptionLanguage(), recording: { status: RECORDING_STATUS_IDLE }, recoveringStale: false, staleRecoveryNotice: null }
 
 export function useMeetingRecordingWorkflow(enabled: boolean, effects: RecordingWorkflowEffects) {
   const effectsRef = useRef(effects)
@@ -34,8 +35,9 @@ export function useMeetingRecordingWorkflow(enabled: boolean, effects: Recording
   const actions = useRecordingActions(state.device, state.language, setState, effectsRef)
 
   useRecordingLifecycle(enabled, effectsRef, setState)
-  // The main process starts recordings from the meeting prompt too; tell it the chosen language.
+  // The main process starts recordings from the meeting prompt too; tell it the chosen language and microphone.
   useEffect(() => { if (enabled) void window.gappd.recording.setLanguage(state.language).catch(() => undefined) }, [enabled, state.language])
+  useEffect(() => { if (enabled) void window.gappd.recording.setDevice(state.device).catch(() => undefined) }, [enabled, state.device])
   useDeviceRefreshLifecycle(enabled, setState, effectsRef)
 
   const canStart = state.devices.length > 0 && canStartRecordingStatus(state.recording.status)
@@ -43,11 +45,11 @@ export function useMeetingRecordingWorkflow(enabled: boolean, effects: Recording
   return { ...state, canStart, canStop, actions }
 }
 
-function useRecordingActions(device: number, language: string, setState: SetRecordingWorkflowState, effects: EffectsRef) {
+function useRecordingActions(device: string, language: string, setState: SetRecordingWorkflowState, effects: EffectsRef) {
   return useMemo(() => ({
     start: (eventSourceId?: string, title?: string) => startRecording(device, language, setState, effects.current.setError, eventSourceId, title),
     stop: () => stopRecording(setState, effects.current.setError),
-    setDevice: (next: number) => setState((current) => ({ ...current, device: next })),
+    setDevice: (next: string) => { saveAudioInput(next); setState((current) => ({ ...current, device: next })) },
     setLanguage: (next: string) => setLanguage(next, setState),
     openPermissionsSettings: (error: string | null) => openPermissionsSettings(error, effects.current.setError),
   }), [device, language, effects, setState])
@@ -89,7 +91,7 @@ function useDeviceRefreshLifecycle(enabled: boolean, setState: SetRecordingWorkf
 
 async function loadReadyRecordingData(effects: EffectsRef, setState: SetRecordingWorkflowState, sawStatusEvent: MutableRefObject<boolean>) {
   const [devices, recording] = await Promise.all([window.gappd.system.getDevices(), window.gappd.recording.getStatus()])
-  setState((current) => ({ ...reconcileDevices(current, devices), recording: sawStatusEvent.current ? current.recording : recording }))
+  setState((current) => ({ ...current, devices, recording: sawStatusEvent.current ? current.recording : recording }))
   await recoverStaleRecordings(effects, setState)
 }
 
@@ -111,7 +113,7 @@ async function handleRecordingChange(next: RecordingState, effects: RecordingWor
   if (target !== undefined) await effects.refreshMeetings(target)
 }
 
-async function startRecording(device: number, language: string, setState: SetRecordingWorkflowState, setError: (error: string | null) => void, eventSourceId?: string, title?: string) {
+async function startRecording(device: string, language: string, setState: SetRecordingWorkflowState, setError: (error: string | null) => void, eventSourceId?: string, title?: string) {
   try {
     setError(null)
     const { speakerLabelsEnabled } = await window.gappd.startup.getSettings()
@@ -151,18 +153,8 @@ async function permissionSettingsTarget(error: string | null) {
 
 async function refreshDevices(setState: SetRecordingWorkflowState): Promise<Device[]> {
   const devices = await window.gappd.system.getDevices()
-  setState((current) => reconcileDevices(current, devices))
+  setState((current) => ({ ...current, devices }))
   return devices
-}
-
-function reconcileDevices(state: RecordingWorkflowState, devices: Device[]): RecordingWorkflowState {
-  const device = selectedDeviceIndex(devices, state.device)
-  return { ...state, devices, device: device ?? state.device }
-}
-
-function selectedDeviceIndex(devices: Device[], currentDevice: number): number | null {
-  if (!devices.length) return null
-  return devices.some((device) => device.index === currentDevice) ? currentDevice : devices[0].index
 }
 
 function recoveryNotice(recovered: number): string | null {
@@ -174,6 +166,23 @@ function setLanguage(language: string, setState: SetRecordingWorkflowState) {
   const next = supportedLanguage(language)
   saveTranscriptionLanguage(next)
   setState((current) => ({ ...current, language: next }))
+}
+
+/** The chosen microphone's UID, kept while it is disconnected. Empty follows the macOS input device. */
+function savedAudioInput(): string {
+  try {
+    return localStorage.getItem(AUDIO_INPUT_STORAGE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function saveAudioInput(device: string) {
+  try {
+    localStorage.setItem(AUDIO_INPUT_STORAGE_KEY, device)
+  } catch {
+    // Ignore unavailable storage; current session state still applies.
+  }
 }
 
 function savedTranscriptionLanguage(): string {

@@ -229,8 +229,9 @@ export type DevicesResponse = {
 }
 
 export type Device = {
-  index: number
+  uid: string
   name: string
+  isDefault: boolean
 }
 
 export type MeetingsResponse = {
@@ -365,7 +366,7 @@ export type RecoverStaleRecordingsResponse = {
 export type RecordStartInput = {
   title: string
   titleSource?: string
-  device: number
+  device: string
   mode: string
   language: string
   speakerLabelsEnabled?: boolean

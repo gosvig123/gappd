@@ -58,9 +58,9 @@ type Notice struct {
 type Observe func(Notice)
 
 type Input struct {
-	Mode        CaptureMode
-	OutputDir   string
-	DeviceIndex int
+	Mode      CaptureMode
+	OutputDir string
+	DeviceUID string // Empty follows the macOS input device.
 }
 
 type Result struct {

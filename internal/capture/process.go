@@ -32,7 +32,7 @@ type captureProcess struct {
 }
 
 func (m Module) start(input Input) (*captureProcess, error) {
-	args := []string{"--mode", string(input.Mode), "--output-dir", input.OutputDir, "--device", fmt.Sprintf("%d", input.DeviceIndex)}
+	args := []string{"--mode", string(input.Mode), "--output-dir", input.OutputDir, "--device", input.DeviceUID}
 	launch, err := findCaptureLaunch(appendChunkArgs(args), input.OutputDir)
 	if err != nil {
 		return nil, err

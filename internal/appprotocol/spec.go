@@ -75,7 +75,7 @@ type ProcessingDrainInput struct {
 type RecordStartInput struct {
 	Title                string `json:"title"`
 	TitleSource          string `json:"titleSource,omitempty"`
-	Device               int    `json:"device"`
+	Device               string `json:"device"`
 	Mode                 string `json:"mode"`
 	Language             string `json:"language"`
 	SpeakerLabelsEnabled *bool  `json:"speakerLabelsEnabled,omitempty"`

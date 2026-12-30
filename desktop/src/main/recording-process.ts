@@ -19,7 +19,7 @@ export function isRecordingProcessRunning(): boolean {
   return recordingChild !== null
 }
 
-export async function startRecording(input: { title: string; titleSource?: 'calendar'; device: number; mode: string; language: string; speakerLabelsEnabled?: boolean; screenVideoEnabled?: boolean }, onStarted?: (meetingId: string) => void): Promise<void> {
+export async function startRecording(input: { title: string; titleSource?: 'calendar'; device: string; mode: string; language: string; speakerLabelsEnabled?: boolean; screenVideoEnabled?: boolean }, onStarted?: (meetingId: string) => void): Promise<void> {
   if (recordingChild) throw codedError('A recording is already running', 'RECORDING_ALREADY_RUNNING', { expected: true })
   const snapshot = managedRuntime.status()
   const liveTranscript = snapshot.capabilities.transcription.readiness === 'ready'

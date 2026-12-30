@@ -53,8 +53,9 @@ type DevicesResponse struct {
 }
 
 type Device struct {
-	Index int    `json:"index"`
-	Name  string `json:"name"`
+	UID       string `json:"uid"`
+	Name      string `json:"name"`
+	IsDefault bool   `json:"isDefault"`
 }
 
 type MeetingsResponse struct {

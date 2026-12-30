@@ -17,7 +17,7 @@ import { parseGoogleAccess } from './google/google-access'
 import { assignSpeaker, getDevices, listMeetings, listPeople, hidePersonFact, mergePeople, personActionItems, personFacts, personSummary, queuePersonFacts, retryDiarization, searchMeetings, setMeetingLanguage, updatePerson, showMeeting, speakerClip } from './meetings'
 import { linkCalendar, participantContext, savedMeetingCalendarLinks } from './participant-calendar'
 import { draftAgenda, listAgendas, onAgendasChange, saveAgendaItems } from './agenda'
-import { startMeetingRecordingWorkflow, stopMeetingRecordingWorkflow, setPreferredRecordingLanguage } from './meeting-recording-workflow'
+import { startMeetingRecordingWorkflow, stopMeetingRecordingWorkflow, setPreferredRecordingDevice, setPreferredRecordingLanguage } from './meeting-recording-workflow'
 import { getRecordingState, onRecordingStateChange } from './state'
 import { startStaleRecordingRecovery } from './stale-recording-recovery'
 import { dismissCalendarReminder } from './calendar-reminder'
@@ -86,6 +86,7 @@ const IPC_HANDLERS: MainHandlers = {
     getStatus: () => getRecordingState(),
     prepareLanguage: (_event, language: string) => prepareSpeechLanguage(String(language)),
     setLanguage: (_event, language: string) => setPreferredRecordingLanguage(String(language)),
+    setDevice: (_event, device: string) => setPreferredRecordingDevice(String(device)),
   },
   managedRuntime: {
     status: () => managedRuntime.status(),

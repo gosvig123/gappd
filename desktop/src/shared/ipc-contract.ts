@@ -14,7 +14,7 @@ export type { ManagedRuntimeSnapshot, RecordingState, UpdateStatus } from './con
 export type CapturePermissionTarget = 'microphone' | 'screen-recording'
 export type CapturePermissionDetails = Record<string, string>
 export type CapturePermissions = { microphone: string; screen: string; details?: CapturePermissionDetails }
-export type StartRecordingInput = { title?: string; device?: number; mode?: string; language?: string; speakerLabelsEnabled?: boolean; eventSourceId?: string }
+export type StartRecordingInput = { title?: string; device?: string; mode?: string; language?: string; speakerLabelsEnabled?: boolean; eventSourceId?: string }
 /** Whether the Apple speech model for one language is on this Mac. message explains a failed download. */
 export type SpeechLanguageStatus = { language: string; ready: boolean; message?: string }
 export type ManagedRuntimePrepareInput = { mode: ManagedRuntimePrepareMode; model?: string }
@@ -76,6 +76,7 @@ export type IpcInvokeContract = {
     getStatus: OperationSpec<[], RecordingState>
     prepareLanguage: OperationSpec<[language: string], SpeechLanguageStatus>
     setLanguage: OperationSpec<[language: string], void>
+    setDevice: OperationSpec<[device: string], void>
   }
   managedRuntime: {
     status: OperationSpec<[], ManagedRuntimeSnapshot>
@@ -160,7 +161,7 @@ export const IPC_OPERATIONS = {
     exportRecording: 'meetings:exportRecording',
   },
   agenda: { list: 'agenda:list', draft: 'agenda:draft', save: 'agenda:save' },
-  recording: { start: 'recording:start', stop: 'recording:stop', getStatus: 'recording:getStatus', prepareLanguage: 'recording:prepareLanguage', setLanguage: 'recording:setLanguage' },
+  recording: { start: 'recording:start', stop: 'recording:stop', getStatus: 'recording:getStatus', prepareLanguage: 'recording:prepareLanguage', setLanguage: 'recording:setLanguage', setDevice: 'recording:setDevice' },
   managedRuntime: { status: 'managedRuntime:status', prepare: 'managedRuntime:prepare' },
   aiProvider: { status: 'aiProvider:status', find: 'aiProvider:find', models: 'aiProvider:models', configureAgent: 'aiProvider:configureAgent', useLocal: 'aiProvider:useLocal' },
   googleCalendar: {

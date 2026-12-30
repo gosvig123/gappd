@@ -26,7 +26,7 @@ export type AppView = {
   selectedMeetingError: string | null
   transcript: string
   devices: Device[]
-  device: number
+  device: string
   recording: RecordingState
   canStart: boolean
   canStop: boolean
@@ -59,7 +59,7 @@ export type AppActions = {
   peopleChanged: (people: SavedPerson[]) => void
   linkMeetingCalendar: (input: LinkCalendarInput) => Promise<ParticipantContext>
   deleteMeeting: (id: string) => Promise<void>
-  setDevice: (device: number) => void
+  setDevice: (device: string) => void
   start: (eventSourceId?: string, title?: string) => void
   stop: () => void
   requestPermissions: () => void

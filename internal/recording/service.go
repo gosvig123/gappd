@@ -1,6 +1,7 @@
 package recording
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -46,7 +47,7 @@ type EventSink interface {
 }
 
 type Request struct {
-	DeviceIdx            int
+	DeviceUID            string
 	Title                string
 	TitleSource          string // db.TitleSourceCalendar when Title is the Calendar event's title
 	Mode                 capture.CaptureMode
@@ -181,7 +182,7 @@ func (w meetingRecordingWorkflow) record(ctx context.Context, req Request, sessi
 		}
 	}
 	result, captureErr := w.capture.Run(captureCtx, capture.Input{
-		Mode: req.Mode, OutputDir: sessionDir, DeviceIndex: req.DeviceIdx,
+		Mode: req.Mode, OutputDir: sessionDir, DeviceUID: req.DeviceUID,
 	}, observe)
 	cancelCapture() // An unexpected audio exit must not leave the picker or video helper running.
 	stopHeartbeat()
@@ -218,7 +219,7 @@ func (w meetingRecordingWorkflow) printRecordingStart(req Request, sessionDir st
 		return
 	}
 	fmt.Fprintf(w.out, "● Recording to %s (press Ctrl-C to stop)\n", sessionDir)
-	fmt.Fprintf(w.out, "  mode: %s, device: [%d]\n\n", req.Mode, req.DeviceIdx)
+	fmt.Fprintf(w.out, "  mode: %s, device: %s\n\n", req.Mode, cmp.Or(req.DeviceUID, "macOS default"))
 }
 
 func (w meetingRecordingWorkflow) printStopping() {
