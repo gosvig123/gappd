@@ -277,7 +277,7 @@ final class MicRecorder: @unchecked Sendable {
     private let sampleRate: Double
     private let requestedDevice: String?
     private var openedDevice: AudioDeviceID?
-    private var usedDevices: [AudioDeviceID] = [] // Latest first.
+    private var usedDevices: [String] = [] // UIDs, latest first: a microphone that reconnects gets a new ID.
     private var failedDevices: Set<AudioDeviceID> = []
     private let deviceQueue = DispatchQueue(label: "dev.gappd.capture.microphone-device")
     private let finished = Atomic<Bool>(false)
@@ -315,8 +315,9 @@ final class MicRecorder: @unchecked Sendable {
     /// The chosen microphone, then the macOS default, then every one used before: a new one must never displace one that works.
     private func connectedDevices() -> [AudioDeviceID] {
         let connected = inputDevices()
-        let chosen = requestedDevice.flatMap { uid in connected.first { deviceString($0, kAudioDevicePropertyDeviceUID) == uid } }
-        return ([chosen, defaultInputDevice()].compactMap { $0 } + usedDevices).filter(connected.contains)
+        let find = { (uid: String) in connected.first { deviceString($0, kAudioDevicePropertyDeviceUID) == uid } }
+        let preferred = [requestedDevice.flatMap(find), defaultInputDevice()].compactMap { $0 }.filter(connected.contains)
+        return preferred + usedDevices.compactMap(find)
     }
 
     private func selectedDevice() -> AudioDeviceID? { connectedDevices().first { !failedDevices.contains($0) } }
@@ -375,7 +376,7 @@ final class MicRecorder: @unchecked Sendable {
         try require(AudioUnitInitialize(unit), "initialize microphone")
         try require(AudioOutputUnitStart(unit), "start microphone")
         openedDevice = device
-        usedDevices = [device] + usedDevices.filter { $0 != device }
+        if let uid = deviceString(device, kAudioDevicePropertyDeviceUID) { usedDevices = [uid] + usedDevices.filter { $0 != uid } }
         isRunning = true
     }
 
