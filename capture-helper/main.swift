@@ -277,8 +277,7 @@ final class MicRecorder: @unchecked Sendable {
     private let sampleRate: Double
     private let requestedDevice: String?
     private var openedDevice: AudioDeviceID?
-    private var workingDevice: AudioDeviceID?
-    private var framesAtOpen: UInt64 = 0
+    private var usedDevices: [AudioDeviceID] = [] // Latest first.
     private var failedDevices: Set<AudioDeviceID> = []
     private let deviceQueue = DispatchQueue(label: "dev.gappd.capture.microphone-device")
     private let finished = Atomic<Bool>(false)
@@ -313,12 +312,20 @@ final class MicRecorder: @unchecked Sendable {
         self.chunkOverlapSeconds = chunkOverlapSeconds
     }
 
-    /// The chosen microphone, else the macOS default, else the last one that worked. Skips those that failed.
-    private func selectedDevice() -> AudioDeviceID? {
+    /// The chosen microphone, then the macOS default, then every one used before: a new one must never displace one that works.
+    private func connectedDevices() -> [AudioDeviceID] {
         let connected = inputDevices()
         let chosen = requestedDevice.flatMap { uid in connected.first { deviceString($0, kAudioDevicePropertyDeviceUID) == uid } }
-        return [chosen, defaultInputDevice(), workingDevice].compactMap { $0 }
-            .first { connected.contains($0) && !failedDevices.contains($0) }
+        return ([chosen, defaultInputDevice()].compactMap { $0 } + usedDevices).filter(connected.contains)
+    }
+
+    private func selectedDevice() -> AudioDeviceID? { connectedDevices().first { !failedDevices.contains($0) } }
+
+    /// The microphone in use when the preferred one is connected but failed.
+    var fallbackName: String? {
+        guard let openedDevice, let preferred = connectedDevices().first, preferred != openedDevice,
+              failedDevices.contains(preferred) else { return nil }
+        return deviceString(openedDevice, kAudioObjectPropertyName)
     }
 
     func start(outputPath: String) throws {
@@ -337,9 +344,7 @@ final class MicRecorder: @unchecked Sendable {
     func reopen(afterFailure: Bool) async throws {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             deviceQueue.async { [self] in
-                if let openedDevice {
-                    if afterFailure { failedDevices.insert(openedDevice) } else if savedFrames > framesAtOpen { workingDevice = openedDevice }
-                }
+                if afterFailure, let openedDevice { failedDevices.insert(openedDevice) }
                 close()
                 done.resume(with: Result { try openAvailable() })
             }
@@ -360,7 +365,6 @@ final class MicRecorder: @unchecked Sendable {
     }
 
     private func open(_ device: AudioDeviceID) throws {
-        framesAtOpen = savedFrames
         let unit = try makeAudioUnit()
         audioUnit = unit
         let source = try configure(unit, device: device)
@@ -371,6 +375,7 @@ final class MicRecorder: @unchecked Sendable {
         try require(AudioUnitInitialize(unit), "initialize microphone")
         try require(AudioOutputUnitStart(unit), "start microphone")
         openedDevice = device
+        usedDevices = [device] + usedDevices.filter { $0 != device }
         isRunning = true
     }
 
@@ -857,6 +862,8 @@ func watchMicrophone(_ mic: MicRecorder) async {
             current = "The microphone stopped. Gappd is trying to reconnect it."
         } else if mic.silentSeconds >= silentWarningSeconds {
             current = "The microphone sends only silence. Check that it is on and not muted."
+        } else if let name = mic.fallbackName {
+            current = "Your microphone does not work. Gappd is recording from \(name)."
         }
         if current != warning { emitCaptureWarning(source: "mic", message: current) }
         warning = current
