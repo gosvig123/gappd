@@ -120,8 +120,8 @@ func claudeAliasName(alias string) string {
 
 // claudeAliasModels stands in for a Claude Code that does not answer the list
 // request. Its --help names the effort levels.
-func claudeAliasModels(c cli) ([]AgentModel, error) {
-	help, err := c.probe("--help")
+func claudeAliasModels(ctx context.Context, c cli) ([]AgentModel, error) {
+	help, err := c.probe(ctx, "--help")
 	if err != nil {
 		return nil, fmt.Errorf("inspect Claude Code capabilities: %w", err)
 	}

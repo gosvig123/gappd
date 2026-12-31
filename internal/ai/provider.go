@@ -8,7 +8,7 @@ import (
 type Provider interface {
 	Complete(ctx context.Context, req CompletionRequest) (string, error)
 	CompleteJSON(ctx context.Context, req CompletionRequest) (json.RawMessage, error)
-	Available() error
+	Available(ctx context.Context) error
 }
 
 // chunkSizer is a Provider that reads longer transcript chunks than the local model.

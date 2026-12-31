@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 
 func TestNewAIProviderBuildsCodexExec(t *testing.T) {
 	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "medium", "high")
-	provider, err := newAIProvider(config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
+	provider, err := newAIProvider(context.Background(), config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
 	if err != nil || provider == nil {
 		t.Fatalf("newAIProvider() = %T, %v", provider, err)
 	}
@@ -26,7 +27,7 @@ func TestNewAIProviderBuildsCodexExec(t *testing.T) {
 
 func TestDefaultModelKeepsItsQuickDraftEffort(t *testing.T) {
 	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "low", "medium")
-	provider, err := newAIProvider(config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
+	provider, err := newAIProvider(context.Background(), config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +40,7 @@ func TestDefaultModelKeepsItsQuickDraftEffort(t *testing.T) {
 func TestNewAIProviderRejectsUnavailableSavedModel(t *testing.T) {
 	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "medium")
 	settings := config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex", AgentModel: "fake-0-retired"}
-	provider, err := newAIProvider(settings)
+	provider, err := newAIProvider(context.Background(), settings)
 	if provider != nil || err == nil || !strings.Contains(err.Error(), "does not offer your saved model") {
 		t.Fatalf("newAIProvider() = %v, %v", provider, err)
 	}
@@ -47,7 +48,7 @@ func TestNewAIProviderRejectsUnavailableSavedModel(t *testing.T) {
 
 func TestNewAIProviderFailsWhenCatalogDiscoveryFails(t *testing.T) {
 	stubCodexCatalogError(t, "catalog offline")
-	provider, err := newAIProvider(config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
+	provider, err := newAIProvider(context.Background(), config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
 	if provider != nil || err == nil || !strings.Contains(err.Error(), "read installed Codex model catalog") {
 		t.Fatalf("newAIProvider() = %v, %v", provider, err)
 	}
@@ -62,7 +63,7 @@ func stubCodexCatalog(t *testing.T, id, displayName, defaultEffort string, effor
 func stubCodexCatalogModels(t *testing.T, models []ai.AgentModel) {
 	t.Helper()
 	previous := agentCatalog
-	agentCatalog = func(string, string) (ai.AgentCatalog, error) {
+	agentCatalog = func(context.Context, string, string) (ai.AgentCatalog, error) {
 		return ai.AgentCatalog{Models: models, DefaultModel: models[0].ID, DefaultReasoningEffort: models[0].DefaultReasoningEffort}, nil
 	}
 	t.Cleanup(func() { agentCatalog = previous })
@@ -71,13 +72,15 @@ func stubCodexCatalogModels(t *testing.T, models []ai.AgentModel) {
 func stubCodexCatalogError(t *testing.T, message string) {
 	t.Helper()
 	previous := agentCatalog
-	agentCatalog = func(string, string) (ai.AgentCatalog, error) { return ai.AgentCatalog{}, errors.New(message) }
+	agentCatalog = func(context.Context, string, string) (ai.AgentCatalog, error) {
+		return ai.AgentCatalog{}, errors.New(message)
+	}
 	t.Cleanup(func() { agentCatalog = previous })
 }
 
 func TestProcessingPipelineSkipsAIForLocalCapabilities(t *testing.T) {
 	cfg := config.Config{AI: config.AI{Provider: config.ProviderCodexExec}}
-	pipeline, err := processingPipeline(cfg, meetingprocessing.CapabilityTranscription)
+	pipeline, err := processingPipeline(context.Background(), cfg, meetingprocessing.CapabilityTranscription)
 	if err != nil || pipeline != nil {
 		t.Fatalf("processingPipeline() = %v, %v", pipeline, err)
 	}
@@ -90,14 +93,14 @@ func TestProcessingPipelinePreflightsCodex(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{AI: config.AI{Provider: config.ProviderCodexExec, AgentExecutable: executable}}
-	pipeline, err := processingPipeline(cfg, meetingprocessing.CapabilitySummarization)
+	pipeline, err := processingPipeline(context.Background(), cfg, meetingprocessing.CapabilitySummarization)
 	if pipeline != nil || err == nil || !strings.Contains(err.Error(), "preflight Codex before summarization") {
 		t.Fatalf("processingPipeline() = %v, %v", pipeline, err)
 	}
 }
 
 func TestNewAIProviderKeepsLocalDefault(t *testing.T) {
-	provider, err := newAIProvider(config.AI{Provider: config.ProviderLlamaCpp, Endpoint: "http://local", Model: "model"})
+	provider, err := newAIProvider(context.Background(), config.AI{Provider: config.ProviderLlamaCpp, Endpoint: "http://local", Model: "model"})
 	if err != nil || provider == nil {
 		t.Fatalf("newAIProvider() = %T, %v", provider, err)
 	}

@@ -24,6 +24,17 @@ type TakeLine = (line: string) => boolean
 
 const PROCESSING_TIMING_MARKER = '● Timing '
 
+// These can wait on an Installed agent. Drains can too, but the drain coordinator stops those itself.
+const AGENT_COMMANDS: ReadonlySet<AppRequestID> = new Set<AppRequestID>([
+  'config.aiStatus', 'config.findAgents', 'config.agentModels', 'config.useAgent', 'meetings.agenda', 'meetings.personSummary',
+])
+const agentCommands = new AbortController()
+
+/** For quit: stops each running command that can wait on an agent, and any that starts later. The backend then stops the agent. */
+export function stopAgentCommands(): void {
+  agentCommands.abort()
+}
+
 export async function requestCommand<ID extends AppRequestID>(id: ID, input: AppCommandInput[ID], env: CommandEnv = {}, signal?: AbortSignal): Promise<AppCommandOutput[ID]> {
   const output = await runCommand(id, commandArgs(id, input), env, signal)
   return parseCommandOutput(id, output)
@@ -63,7 +74,8 @@ function commandArgs<ID extends keyof AppCommandInput>(id: ID, input: AppCommand
   return APP_COMMANDS[id].args(input as never)
 }
 
-function runCommand<ID extends AppRequestID>(id: ID, args: string[], env: CommandEnv, signal?: AbortSignal, takeLine?: TakeLine): Promise<string> {
+function runCommand<ID extends AppRequestID>(id: ID, args: string[], env: CommandEnv, callerSignal?: AbortSignal, takeLine?: TakeLine): Promise<string> {
+  const signal = AGENT_COMMANDS.has(id) ? AbortSignal.any([agentCommands.signal, ...(callerSignal ? [callerSignal] : [])]) : callerSignal
   return new Promise((resolve, reject) => {
     const child = spawn(resolveGappdBinary(), args, { env: commandEnvFor(id, env), signal, stdio: ['ignore', 'pipe', 'pipe'] })
     collectCommandOutput(id, child, resolve, reject, signal, takeLine)
@@ -96,7 +108,12 @@ function collectCommandOutput(id: AppRequestID, child: ReturnType<typeof spawn>,
     if (takeLine) stdout = withoutTakenLines(stdout, takeLine)
   })
   child.stderr?.on('data', (chunk) => { stderr += chunk.toString() })
-  child.once('error', (error) => { processError = spawnError(error); if (!signal?.aborted) reject(processError) })
+  child.once('error', (error) => {
+    processError = spawnError(error)
+    if (!signal?.aborted) return reject(processError)
+    // Quit stopped it, so it is not a failure to report.
+    if (agentCommands.signal.aborted) Object.assign(processError, { expected: true })
+  })
   child.once('close', (code) => {
     if (processError) return reject(processError)
     // Output with draft lines can end in the middle of one, and errors never quote notes.

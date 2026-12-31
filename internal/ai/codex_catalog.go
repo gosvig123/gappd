@@ -15,7 +15,7 @@ var codexCatalogTimeout = 20 * time.Second
 // app-server stdio protocol. The call is read-only, bounded, and never writes
 // Codex or Gappd configuration.
 func listCodexModels(ctx context.Context, c cli) ([]AgentModel, error) {
-	ctx, cancel := context.WithTimeout(ctx, codexCatalogTimeout)
+	timed, cancel := context.WithTimeout(ctx, codexCatalogTimeout)
 	defer cancel()
 	session, err := startCodexCatalog(c)
 	if err != nil {
@@ -30,7 +30,10 @@ func listCodexModels(ctx context.Context, c cli) ([]AgentModel, error) {
 	select {
 	case result := <-done:
 		return result.models, result.err
-	case <-ctx.Done():
+	case <-timed.Done():
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("Codex model catalog timed out after %s; update Codex or retry", codexCatalogTimeout)
 	}
 }

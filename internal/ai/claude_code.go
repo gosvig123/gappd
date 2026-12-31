@@ -32,8 +32,8 @@ func (claudeCodeAgent) installPaths(home string) []string {
 
 func (claudeCodeAgent) envNames() []string { return []string{"CLAUDE_CONFIG_DIR"} }
 
-func (claudeCodeAgent) checkCLI(c cli, selection AgentSelection) error {
-	help, err := c.probe("--help")
+func (claudeCodeAgent) checkCLI(ctx context.Context, c cli, selection AgentSelection) error {
+	help, err := c.probe(ctx, "--help")
 	if err != nil {
 		return fmt.Errorf("inspect Claude Code capabilities: %w", err)
 	}
@@ -47,8 +47,8 @@ func (claudeCodeAgent) checkCLI(c cli, selection AgentSelection) error {
 	return requireFlags("Claude Code", help, flags...)
 }
 
-func (claudeCodeAgent) checkSignIn(c cli) error {
-	output, err := c.probe("auth", "status", "--json")
+func (claudeCodeAgent) checkSignIn(ctx context.Context, c cli) error {
+	output, err := c.probe(ctx, "auth", "status", "--json")
 	var status struct {
 		LoggedIn bool `json:"loggedIn"`
 	}
@@ -64,7 +64,7 @@ func (claudeCodeAgent) catalog(ctx context.Context, c cli) (AgentCatalog, error)
 		return AgentCatalog{}, ctx.Err()
 	}
 	if err != nil {
-		if models, err = claudeAliasModels(c); err != nil {
+		if models, err = claudeAliasModels(ctx, c); err != nil {
 			return AgentCatalog{}, err
 		}
 	}

@@ -60,8 +60,12 @@ func (p *OpenAICompatProvider) CompleteJSON(ctx context.Context, req CompletionR
 	return json.RawMessage(raw), nil
 }
 
-func (p *OpenAICompatProvider) Available() error {
-	resp, err := p.client.Get(p.endpoint + "/v1/models")
+func (p *OpenAICompatProvider) Available(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.endpoint+"/v1/models", nil)
+	if err != nil {
+		return fmt.Errorf("create llama.cpp request for %s/%s: %w", p.endpoint, p.model, err)
+	}
+	resp, err := p.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("check llama.cpp availability at %s for model %s: %w; start Local AI setup, then retry", p.endpoint, p.model, err)
 	}

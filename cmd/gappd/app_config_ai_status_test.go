@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -27,7 +28,7 @@ type codexStatusCase struct {
 
 func TestCodexStatusSkipsProbeForLocalAI(t *testing.T) {
 	cfg := config.Config{AI: config.AI{Provider: config.ProviderLlamaCpp, AgentExecutable: "/missing/codex"}}
-	status := aiStatusFor(cfg)
+	status := aiStatusFor(context.Background(), cfg)
 	if !status.Available || status.Error != nil || status.AI.Provider != config.ProviderLlamaCpp {
 		t.Fatalf("local status = %+v", status)
 	}
@@ -53,15 +54,15 @@ func TestCodexStatusRecoversARetiredFormerDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	applyAgent(&cfg, config.ProviderCodexExec, fakeCodexCommand(t), ai.AgentSelection{Model: "gpt-5.6-terra", Effort: "medium"})
-	if status := aiStatusFor(cfg); !cfg.AI.AgentModelChosen || status.Available || status.AI.AgentModel != "gpt-5.6-terra" {
+	if status := aiStatusFor(context.Background(), cfg); !cfg.AI.AgentModelChosen || status.Available || status.AI.AgentModel != "gpt-5.6-terra" {
 		t.Fatalf("status = %+v, want a pair picked in this version to count as chosen", status)
 	}
 	cfg.AI.AgentModelChosen = false
-	if status := aiStatusFor(cfg); !status.Available || status.AI.AgentModel != "" || status.AI.AgentReasoningEffort != "" {
+	if status := aiStatusFor(context.Background(), cfg); !status.Available || status.AI.AgentModel != "" || status.AI.AgentReasoningEffort != "" {
 		t.Fatalf("status = %+v, want available and following the default", status)
 	}
 	cfg.AI.AgentModel = "fake-0-retired"
-	status := aiStatusFor(cfg)
+	status := aiStatusFor(context.Background(), cfg)
 	if status.Available || status.AI.AgentModel != "fake-0-retired" || status.Error == nil || !strings.Contains(*status.Error, "does not offer your saved model") {
 		t.Fatalf("status = %+v, want a clear error for a chosen model", status)
 	}

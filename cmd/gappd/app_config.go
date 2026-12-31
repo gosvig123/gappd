@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -51,7 +52,14 @@ func appConfigAIStatusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeJSON(aiStatusFor(cfg))
+			ctx, stop := stopSignalContext()
+			defer stop()
+			status := aiStatusFor(ctx, cfg)
+			// A stopped check says nothing about the provider.
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("check AI provider: %w", err)
+			}
+			return writeJSON(status)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output JSON")
@@ -60,7 +68,7 @@ func appConfigAIStatusCmd() *cobra.Command {
 
 // aiStatusFor checks a saved agent provider. Local AI health belongs to the
 // desktop managed runtime, so it is always reported available here.
-func aiStatusFor(cfg config.Config) appprotocol.AIStatusResponse {
+func aiStatusFor(ctx context.Context, cfg config.Config) appprotocol.AIStatusResponse {
 	status := appprotocol.AIStatusResponse{AI: appAIConfigFor(cfg), Available: true}
 	if !config.IsAgentProvider(cfg.AI.Provider) {
 		return status
@@ -68,7 +76,7 @@ func aiStatusFor(cfg config.Config) appprotocol.AIStatusResponse {
 	if err := ai.ValidateAgentExecutable(cfg.AI.Provider, cfg.AI.AgentExecutable); err != nil {
 		return unavailableAIStatus(status, err)
 	}
-	catalog, err := installedAgentCatalog(cfg.AI)
+	catalog, err := installedAgentCatalog(ctx, cfg.AI)
 	if err != nil {
 		return unavailableAIStatus(status, err)
 	}
@@ -78,7 +86,7 @@ func aiStatusFor(cfg config.Config) appprotocol.AIStatusResponse {
 	if err != nil {
 		return unavailableAIStatus(status, err)
 	}
-	if err := provider.Available(); err != nil {
+	if err := provider.Available(ctx); err != nil {
 		return unavailableAIStatus(status, err)
 	}
 	return status
@@ -98,7 +106,12 @@ func appConfigFindAgentsCmd() *cobra.Command {
 			if !asJSON {
 				return fmt.Errorf("app config find-agents requires --json")
 			}
-			found := findAgents()
+			ctx, stop := stopSignalContext()
+			defer stop()
+			found := findAgents(ctx)
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("find agents: %w", err)
+			}
 			agents := make([]appprotocol.AgentInstall, len(found))
 			for index, install := range found {
 				agents[index] = appprotocol.AgentInstall{Agent: install.Agent, Executable: install.Executable, Version: install.Version, SignedIn: install.SignedIn}
@@ -128,7 +141,9 @@ func appConfigAgentModelsCmd() *cobra.Command {
 			if executable == "" && cfg.AI.Provider == agent {
 				executable = cfg.AI.AgentExecutable
 			}
-			catalog, err := agentCatalog(agent, executable)
+			ctx, stop := stopSignalContext()
+			defer stop()
+			catalog, err := agentCatalog(ctx, agent, executable)
 			if err != nil {
 				name := ai.AgentName(agent)
 				return fmt.Errorf("read installed %s model catalog: %w; update %s or open Settings", name, err, name)
@@ -202,11 +217,13 @@ func appConfigUseAgentCmd() *cobra.Command {
 				return fmt.Errorf("unsupported agent %q (supported: %s)", agent, strings.Join(config.AgentProviders, ", "))
 			}
 			settings := config.AI{Provider: agent, AgentExecutable: strings.TrimSpace(executable), AgentModel: model, AgentReasoningEffort: reasoningEffort, AgentModelChosen: true}
-			provider, err := newAgentProvider(settings)
+			ctx, stop := stopSignalContext()
+			defer stop()
+			provider, err := newAgentProvider(ctx, settings)
 			if err != nil {
 				return err
 			}
-			if err := provider.Available(); err != nil {
+			if err := provider.Available(ctx); err != nil {
 				return fmt.Errorf("preflight %s: %w", ai.AgentName(agent), err)
 			}
 			// An unset model stays unset, so the default follows the catalog over time.
@@ -214,7 +231,10 @@ func appConfigUseAgentCmd() *cobra.Command {
 			if strings.TrimSpace(model) != "" {
 				choice = provider.Selection()
 			}
-			forgetRetiredDefault(&cfg)
+			forgetRetiredDefault(ctx, &cfg)
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("use %s: %w", ai.AgentName(agent), err)
+			}
 			applyAgent(&cfg, agent, executable, choice)
 			if err := config.Save(cfg); err != nil {
 				return fmt.Errorf("save config: %w", err)
@@ -233,11 +253,11 @@ func appConfigUseAgentCmd() *cobra.Command {
 
 // forgetRetiredDefault clears a former default that Settings already shows as
 // Default, so picking that same model from another install is a new choice.
-func forgetRetiredDefault(cfg *config.Config) {
+func forgetRetiredDefault(ctx context.Context, cfg *config.Config) {
 	if cfg.AI.AgentModelChosen || !ai.IsFormerDefault(cfg.AI.Provider, cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort) {
 		return
 	}
-	if catalog, err := installedAgentCatalog(cfg.AI); err == nil {
+	if catalog, err := installedAgentCatalog(ctx, cfg.AI); err == nil {
 		cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort = ai.SavedAgentChoice(cfg.AI, catalog)
 	}
 }

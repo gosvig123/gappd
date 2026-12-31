@@ -1,10 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/gappd-dev/gappd/internal/agenda"
@@ -28,7 +27,7 @@ func appAgendaCmd() *cobra.Command {
 }
 
 func runAgenda(eventJSON, linkedJSON string) error {
-	ctx, stop := signal.NotifyContext(cmdContext(), syscall.SIGTERM, syscall.SIGINT)
+	ctx, stop := stopSignalContext()
 	defer stop()
 	var event agenda.Event
 	if err := json.Unmarshal([]byte(eventJSON), &event); err != nil {
@@ -59,7 +58,7 @@ func runAgenda(eventJSON, linkedJSON string) error {
 	if len(documents) == 0 {
 		return writeJSON(appprotocol.BuildAgenda(nil, nil))
 	}
-	provider, err := agendaProvider(cfg)
+	provider, err := agendaProvider(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -70,12 +69,12 @@ func runAgenda(eventJSON, linkedJSON string) error {
 	return writeJSON(appprotocol.BuildAgenda(items, documents))
 }
 
-func agendaProvider(cfg config.Config) (ai.Provider, error) {
-	provider, err := newAIProvider(cfg.AI)
+func agendaProvider(ctx context.Context, cfg config.Config) (ai.Provider, error) {
+	provider, err := newAIProvider(ctx, cfg.AI)
 	if err != nil {
 		return nil, fmt.Errorf("draft agenda: %w; choose a notes provider in Settings", err)
 	}
-	if err := provider.Available(); err != nil {
+	if err := provider.Available(ctx); err != nil {
 		return nil, fmt.Errorf("draft agenda: notes provider is not ready: %w", err)
 	}
 	return provider, nil

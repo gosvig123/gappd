@@ -40,12 +40,12 @@ func (codexAgent) installPaths(home string) []string {
 
 func (codexAgent) envNames() []string { return []string{"CODEX_HOME", "CODEX_CA_CERTIFICATE"} }
 
-func (codexAgent) checkCLI(c cli, selection AgentSelection) error {
-	rootHelp, err := c.probe("--help")
+func (codexAgent) checkCLI(ctx context.Context, c cli, selection AgentSelection) error {
+	rootHelp, err := c.probe(ctx, "--help")
 	if err != nil {
 		return fmt.Errorf("inspect Codex capabilities: %w", err)
 	}
-	execHelp, err := c.probe("exec", "--help")
+	execHelp, err := c.probe(ctx, "exec", "--help")
 	if err != nil {
 		return fmt.Errorf("inspect Codex exec capabilities: %w", err)
 	}
@@ -63,8 +63,8 @@ func validateCodexHelp(rootHelp, execHelp, model string) error {
 	return requireFlags("Codex", execHelp, flags...)
 }
 
-func (codexAgent) checkSignIn(c cli) error {
-	if _, err := c.probe("login", "status"); err != nil {
+func (codexAgent) checkSignIn(ctx context.Context, c cli) error {
+	if _, err := c.probe(ctx, "login", "status"); err != nil {
 		return fmt.Errorf("Codex login unavailable: %w; run `%s login`", err, c.executable)
 	}
 	return nil

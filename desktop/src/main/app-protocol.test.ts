@@ -13,19 +13,20 @@ class FakeChild extends EventEmitter {
 const COMMANDS = {
   'test.request': { args: () => ['request'], env: [], terminal: [] },
   'processing.drain': { args: (input: { drafts: boolean }) => ['drain', String(input.drafts)], env: [], terminal: [] },
+  'config.aiStatus': { args: () => ['ai-status'], env: [], terminal: [] },
   'test.stream': { args: () => ['stream'], env: [], terminal: ['recording.completed'] },
 }
 const NATIVE = { childEnv: (overrides: unknown) => overrides, resolveCaptureApp: () => null, resolveCaptureBinary: () => '', resolveDiarizationModels: () => '', resolveDiarizerBinary: () => '', resolveFfmpegBinary: () => '', resolveGappdBinary: () => 'gappd', resolveSpeechTranscriberBinary: () => '', resolveVideoHelperBinary: () => '' }
 
-function protocol(child: FakeChild) {
+function protocol(child: FakeChild, spawned: { signal?: AbortSignal }[] = []) {
   return loadSourceModule(new URL('./app-protocol.ts', import.meta.url), {
-    'node:child_process': { spawn: () => child },
+    'node:child_process': { spawn: (_binary: string, _args: string[], options: { signal?: AbortSignal }) => { spawned.push(options); return child } },
     '../shared/generated/app-protocol': { APP_COMMANDS: COMMANDS },
     '../shared/generated/protocol': { RECORDING_PROTOCOL_EVENT_TYPES: ['recording.completed'] },
     './binaries': { missingRuntimeAssetMessage: (component: string) => `${component} is missing` },
     './native-runtime': NATIVE,
     './selected-fixture-profile': { selectedFixtureBackendEnv: () => ({}) },
-  }, { console })
+  }, { console, AbortController, AbortSignal })
 }
 
 function writePerByte(stream: PassThrough, value: string): void {
@@ -105,6 +106,26 @@ test('a failed command reports stderr and an aborted command rejects with its er
   aborted.emit('error', Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }))
   aborted.emit('close', null, 'SIGTERM')
   await assert.rejects(interrupting, { name: 'AbortError' })
+})
+
+test('quit stops commands that can wait on an agent, running or later, and no others', { timeout: 2000 }, () => {
+  const spawned: { signal?: AbortSignal }[] = []
+  const module = protocol(new FakeChild(), spawned)
+  const caller = new AbortController()
+  void module.requestCommand('config.aiStatus', {})
+  void module.requestCommand('test.request', {}, {}, caller.signal)
+  assert.deepEqual(spawned.map((options) => options.signal?.aborted), [false, false])
+  module.stopAgentCommands()
+  void module.requestCommand('config.aiStatus', {})
+  assert.deepEqual(spawned.map((options) => options.signal?.aborted), [true, false, true])
+})
+
+test('a caller can still stop an agent command before quit', { timeout: 2000 }, () => {
+  const spawned: { signal?: AbortSignal }[] = []
+  const caller = new AbortController()
+  void protocol(new FakeChild(), spawned).requestCommand('config.aiStatus', {}, {}, caller.signal)
+  caller.abort()
+  assert.equal(spawned[0].signal?.aborted, true)
 })
 
 test('a missing gappd binary reports the runtime asset recovery step in both paths', { timeout: 2000 }, async () => {

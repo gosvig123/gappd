@@ -32,8 +32,8 @@ func (piAgent) installPaths(home string) []string {
 
 func (piAgent) envNames() []string { return []string{"PI_CODING_AGENT_DIR", "NODE_EXTRA_CA_CERTS"} }
 
-func (piAgent) checkCLI(c cli, selection AgentSelection) error {
-	help, err := c.probe("--help")
+func (piAgent) checkCLI(ctx context.Context, c cli, selection AgentSelection) error {
+	help, err := c.probe(ctx, "--help")
 	if err != nil {
 		return fmt.Errorf("inspect Pi capabilities: %w", err)
 	}
@@ -49,20 +49,20 @@ func (piAgent) checkCLI(c cli, selection AgentSelection) error {
 
 // checkSignIn passes when Pi lists at least one model, because Pi lists only
 // models whose provider has credentials.
-func (piAgent) checkSignIn(c cli) error {
-	output, err := c.probe("--list-models")
+func (piAgent) checkSignIn(ctx context.Context, c cli) error {
+	output, err := c.probe(ctx, "--list-models")
 	if err == nil && len(parsePiModels(output, nil)) > 0 {
 		return nil
 	}
 	return fmt.Errorf("Pi has no signed-in model provider; run `%s`, sign in with /login, then try again", c.executable)
 }
 
-func (piAgent) catalog(_ context.Context, c cli) (AgentCatalog, error) {
-	help, err := c.probe("--help")
+func (piAgent) catalog(ctx context.Context, c cli) (AgentCatalog, error) {
+	help, err := c.probe(ctx, "--help")
 	if err != nil {
 		return AgentCatalog{}, fmt.Errorf("inspect Pi capabilities: %w", err)
 	}
-	output, err := c.probe("--list-models")
+	output, err := c.probe(ctx, "--list-models")
 	if err != nil {
 		return AgentCatalog{}, fmt.Errorf("list Pi models: %w", err)
 	}

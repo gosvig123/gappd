@@ -96,7 +96,7 @@ func TestCodexExecAvailabilityFailures(t *testing.T) {
 	t.Run("capability", func(t *testing.T) {
 		executable := fakeCodex(t)
 		writeMarker(t, executable+".missing")
-		err := newCodex(t, executable, "", "").Available()
+		err := newCodex(t, executable, "", "").Available(context.Background())
 		if err == nil || !strings.Contains(err.Error(), "current Codex CLI/update required") {
 			t.Fatalf("Available() error = %v", err)
 		}
@@ -104,7 +104,7 @@ func TestCodexExecAvailabilityFailures(t *testing.T) {
 	t.Run("login", func(t *testing.T) {
 		executable := fakeCodex(t)
 		writeMarker(t, executable+".auth")
-		err := newCodex(t, executable, "", "").Available()
+		err := newCodex(t, executable, "", "").Available(context.Background())
 		if err == nil || !strings.Contains(err.Error(), "run `") {
 			t.Fatalf("Available() error = %v", err)
 		}
@@ -130,7 +130,7 @@ func TestCodexExecProbeAndCompletionTimeouts(t *testing.T) {
 	agentProbeTimeout = 100 * time.Millisecond
 	t.Cleanup(func() { agentProbeTimeout = previous })
 	started := time.Now()
-	if err := newCodex(t, executable, "", "").Available(); err == nil || time.Since(started) > agentKillGrace+time.Second {
+	if err := newCodex(t, executable, "", "").Available(context.Background()); err == nil || time.Since(started) > agentKillGrace+time.Second {
 		t.Fatalf("Available() error=%v duration=%s", err, time.Since(started))
 	}
 	os.Remove(executable + ".probe-slow")

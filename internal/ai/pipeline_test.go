@@ -29,7 +29,7 @@ func (p *fakeProvider) CompleteJSON(_ context.Context, req CompletionRequest) (j
 	return json.RawMessage(p.contents[len(p.requests)-1]), nil
 }
 
-func (p *fakeProvider) Available() error { return nil }
+func (p *fakeProvider) Available(context.Context) error { return nil }
 
 func TestPipelineExtract(t *testing.T) {
 	provider, pipeline := newFakePipeline(`{"title":"Beta Launch Planning","participants":["Ada"],"topics":[{"name":"Beta launch","summary":"Ada discussed shipping beta on Friday","evidence":[{"speaker":"Ada","text":"let's ship beta on Friday"}]}],"decisions":[{"what":"Ship beta","who_decided":["Ada"],"context":"Ada proposed shipping beta on Friday","status":"decided","evidence":[{"speaker":"Ada","text":"let's ship beta on Friday"}]}],"action_items":[{"task":"Draft launch plan","owner":"Ada","deadline":"Friday","evidence":[{"speaker":"Ada","text":"let's ship beta on Friday"}]}],"open_questions":["Who owns onboarding?"],"sentiment":"productive"}`, `{"verdicts":[{"index":0,"speech_act":"commitment","entailed":true}]}`)

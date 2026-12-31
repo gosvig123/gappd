@@ -42,8 +42,8 @@ func newCLI(a agent, executable string) cli {
 }
 
 // probe runs a short read-only command and returns its combined output.
-func (c cli) probe(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), agentProbeTimeout)
+func (c cli) probe(ctx context.Context, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, agentProbeTimeout)
 	defer cancel()
 	cmd := c.command("", args...)
 	output := cappedWriter{remaining: agentCaptureLimit}
@@ -113,6 +113,9 @@ func errorDetail(outputs ...[]byte) string {
 }
 
 func startAndWait(ctx context.Context, cmd *exec.Cmd) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start process: %w", err)
 	}
@@ -122,14 +125,20 @@ func startAndWait(ctx context.Context, cmd *exec.Cmd) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		_ = processgroup.Signal(cmd, syscall.SIGTERM)
-	}
-	if waitForProcess(done, agentKillGrace) {
+		stopProcess(cmd, done)
 		return ctx.Err()
 	}
+}
+
+// stopProcess ends the agent and every process it started in its group.
+func stopProcess(cmd *exec.Cmd, done <-chan error) {
+	_ = processgroup.Signal(cmd, syscall.SIGTERM)
+	exited := waitForProcess(done, agentKillGrace)
+	// Also after the agent itself exits, because a helper it started can ignore SIGTERM.
 	_ = processgroup.Signal(cmd, syscall.SIGKILL)
-	_ = waitForProcess(done, agentKillGrace)
-	return ctx.Err()
+	if !exited {
+		_ = waitForProcess(done, agentKillGrace)
+	}
 }
 
 func waitForProcess(done <-chan error, timeout time.Duration) bool {

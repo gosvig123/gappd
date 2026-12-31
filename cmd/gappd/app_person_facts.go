@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"os/signal"
 	"slices"
-	"syscall"
 
 	"github.com/gappd-dev/gappd/internal/ai"
 	"github.com/gappd-dev/gappd/internal/appprotocol"
@@ -94,7 +92,7 @@ func appPersonSummaryCmd() *cobra.Command {
 // runPersonSummary gives the saved About summary, and with write replaces it when the shown facts
 // changed after it was written.
 func runPersonSummary(personID string, write bool) error {
-	ctx, stop := signal.NotifyContext(cmdContext(), syscall.SIGTERM, syscall.SIGINT)
+	ctx, stop := stopSignalContext()
 	defer stop()
 	cfg, store, err := loadStore()
 	if err != nil {
@@ -128,11 +126,11 @@ func runPersonSummary(personID string, write bool) error {
 		shown = append(shown, fmt.Sprintf("%s (%s, %s)", fact.Text, fact.Kind, fact.StartedAt[:min(10, len(fact.StartedAt))]))
 	}
 	if len(shown) > 0 {
-		provider, err := newAIProvider(cfg.AI)
+		provider, err := newAIProvider(ctx, cfg.AI)
 		if err != nil {
 			return fmt.Errorf("write person summary: %w; choose a notes provider in Settings", err)
 		}
-		if err := provider.Available(); err != nil {
+		if err := provider.Available(ctx); err != nil {
 			return fmt.Errorf("write person summary: notes provider is not ready: %w", err)
 		}
 		if summary, err = ai.SummarizePerson(ctx, provider, shown, language); err != nil {
@@ -175,7 +173,7 @@ func personName(store *db.DB, personID string) (string, error) {
 // runExtractPersonFacts reads Person facts from each Meeting that needs them, with the notes
 // provider. A failed Meeting is saved as failed and the run goes on.
 func runExtractPersonFacts(meetingID string, count bool) error {
-	ctx, stop := signal.NotifyContext(cmdContext(), syscall.SIGTERM, syscall.SIGINT)
+	ctx, stop := stopSignalContext()
 	defer stop()
 	cfg, store, err := loadStore()
 	if err != nil {
@@ -190,11 +188,11 @@ func runExtractPersonFacts(meetingID string, count bool) error {
 	if count || len(targets) == 0 {
 		return writeJSON(result)
 	}
-	provider, err := newAIProvider(cfg.AI)
+	provider, err := newAIProvider(ctx, cfg.AI)
 	if err != nil {
 		return fmt.Errorf("extract person facts: %w; choose a notes provider in Settings", err)
 	}
-	if err := provider.Available(); err != nil {
+	if err := provider.Available(ctx); err != nil {
 		return fmt.Errorf("extract person facts: notes provider is not ready: %w", err)
 	}
 	// One Meeting per run, so the drain can run notes for a new Meeting between two reads.

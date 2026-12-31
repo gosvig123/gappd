@@ -7,9 +7,6 @@ import (
 	"io"
 	"os/exec"
 	"strconv"
-	"syscall"
-
-	"github.com/gappd-dev/gappd/internal/processgroup"
 )
 
 const (
@@ -79,11 +76,7 @@ func startCodexCatalog(c cli) (*codexCatalogSession, error) {
 
 func (s *codexCatalogSession) close() {
 	_ = s.in.Close()
-	_ = processgroup.Signal(s.cmd, syscall.SIGTERM)
-	if !waitForProcess(s.done, agentKillGrace) {
-		_ = processgroup.Signal(s.cmd, syscall.SIGKILL)
-		_ = waitForProcess(s.done, agentKillGrace)
-	}
+	stopProcess(s.cmd, s.done)
 }
 
 func (s *codexCatalogSession) readModels() ([]AgentModel, error) {
