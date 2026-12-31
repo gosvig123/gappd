@@ -2,6 +2,7 @@ import { initializeSelectedFixtureProfile } from './selected-fixture-profile'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, nativeTheme, powerMonitor, protocol } from 'electron'
+import { stopAgentCommands } from './app-protocol'
 import { registerIpc } from './ipc'
 import { registerMeetingMedia } from './meeting-media'
 import { onMeetingProcessingFinished, pauseDrains, resumeDrains, startDrainCoordinator, stopDrainCoordinator } from './drain-coordinator'
@@ -130,7 +131,9 @@ app.whenReady().then(async () => {
   initializeStartupSettings()
   createWindow(!startHidden)
   void meetingUpload().syncNew().catch((error) => { console.error('Saved Meeting sync could not start. Unlock this Mac; sync will retry automatically.'); reportFailure('cloud-sync.start', error) })
-  await bootstrapManagedRuntime()
+  await bootstrapManagedRuntime(() => shutdownStarted)
+  // Do not start background work after the shutdown stopped it.
+  if (shutdownStarted) return
   startDrainCoordinator()
   // A finished record joins the cloud queue on its own; without consent it stays local.
   onMeetingProcessingFinished(() => { void meetingUpload().syncNew().catch((error) => logFailure('cloud-sync.after-processing', 'Meeting upload after processing failed', error)) })
@@ -168,15 +171,17 @@ function quitAfterShutdown(): void {
 async function shutdown(): Promise<void> {
   logMainProcessMemory('shutdown:start')
   beginRecordingShutdown()
+  // First, so commands with their own stop below also count as stopped by quit, not as failures.
+  stopAgentCommands()
   stopStaleRecordingRecovery()
   stopStorageCompaction()
   stopCalendarRefresh()
   stopAgendaAutoDraft()
   stopCalendarReminders()
+  stopUsageReports()
   await stopDrainCoordinator()
   stopMeetingPresence()
   stopAutoUpdateChecks()
-  stopUsageReports()
   stopErrorReports()
   remoteAccess().stop()
   await stopStartingRecordingForQuit()

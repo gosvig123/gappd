@@ -72,7 +72,7 @@ func TestOpenAICompatCompleteHandlesError(t *testing.T) {
 
 func TestOpenAICompatAvailable(t *testing.T) {
 	h := newOpenAITestServer(t, ``)
-	if err := h.provider().Available(); err != nil {
+	if err := h.provider().Available(context.Background()); err != nil {
 		t.Fatalf("Available returned error: %v", err)
 	}
 }

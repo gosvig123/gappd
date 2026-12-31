@@ -3,11 +3,13 @@ package ai
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -42,16 +44,16 @@ func newCLI(a agent, executable string) cli {
 }
 
 // probe runs a short read-only command and returns its combined output.
-func (c cli) probe(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), agentProbeTimeout)
+func (c cli) probe(ctx context.Context, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, agentProbeTimeout)
 	defer cancel()
 	cmd := c.command("", args...)
 	output := cappedWriter{remaining: agentCaptureLimit}
 	cmd.Stdout, cmd.Stderr = &output, &output
 	if err := startAndWait(ctx, cmd); err != nil {
-		return output.data.String(), err
+		return string(output.bytes()), err
 	}
-	return output.data.String(), nil
+	return string(output.bytes()), nil
 }
 
 // run sends prompt on stdin in dir and returns stdout and stderr. The error
@@ -66,12 +68,13 @@ func (c cli) run(ctx context.Context, dir string, args []string, prompt string) 
 	stderr := cappedWriter{remaining: agentCaptureLimit}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := startAndWait(ctx, cmd); err != nil {
-		return stdout.data.Bytes(), stderr.data.Bytes(), fmt.Errorf("%s completion failed: %w", c.name, err)
+		return stdout.bytes(), stderr.bytes(), fmt.Errorf("%s completion failed: %w", c.name, err)
 	}
-	if stdout.data.Len() > agentResultLimit {
+	result := stdout.bytes()
+	if len(result) > agentResultLimit {
 		return nil, nil, fmt.Errorf("%s result exceeds %d bytes", c.name, agentResultLimit)
 	}
-	return stdout.data.Bytes(), stderr.data.Bytes(), nil
+	return result, stderr.bytes(), nil
 }
 
 func (c cli) command(dir string, args ...string) *exec.Cmd {
@@ -113,6 +116,9 @@ func errorDetail(outputs ...[]byte) string {
 }
 
 func startAndWait(ctx context.Context, cmd *exec.Cmd) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start process: %w", err)
 	}
@@ -122,14 +128,25 @@ func startAndWait(ctx context.Context, cmd *exec.Cmd) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		_ = processgroup.Signal(cmd, syscall.SIGTERM)
-	}
-	if waitForProcess(done, agentKillGrace) {
+		stopProcess(cmd, done)
 		return ctx.Err()
 	}
+}
+
+// stopProcess ends the agent and every process it started in its group.
+func stopProcess(cmd *exec.Cmd, done <-chan error) {
+	if errors.Is(processgroup.Signal(cmd, syscall.SIGTERM), syscall.ESRCH) {
+		// The group is gone, so its number can belong to another group soon. Something that left it
+		// can still hold the output open.
+		_ = waitForProcess(done, agentKillGrace)
+		return
+	}
+	exited := waitForProcess(done, agentKillGrace)
+	// Also after the agent itself exits, because a helper it started can ignore SIGTERM.
 	_ = processgroup.Signal(cmd, syscall.SIGKILL)
-	_ = waitForProcess(done, agentKillGrace)
-	return ctx.Err()
+	if !exited {
+		_ = waitForProcess(done, agentKillGrace)
+	}
 }
 
 func waitForProcess(done <-chan error, timeout time.Duration) bool {
@@ -226,12 +243,23 @@ func validateExecutable(name, path string) error {
 	return nil
 }
 
+// cappedWriter keeps the first output. A process that left the agent's group can still write after
+// the wait for the agent gave up, so reads and writes share a lock.
 type cappedWriter struct {
+	mu        sync.Mutex
 	data      bytes.Buffer
 	remaining int
 }
 
+func (w *cappedWriter) bytes() []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return bytes.Clone(w.data.Bytes())
+}
+
 func (w *cappedWriter) Write(data []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.remaining > 0 {
 		keep := len(data)
 		if keep > w.remaining {

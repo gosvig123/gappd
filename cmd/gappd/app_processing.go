@@ -95,7 +95,9 @@ func runProcessingDrain(options drainOptions) error {
 	if options.drafts && !config.IsAgentProvider(cfg.AI.Provider) {
 		return writeJSON(appprotocol.ProcessingDrainResponse{Capability: options.capability})
 	}
-	pipeline, err := processingPipeline(cfg, options.capability)
+	ctx, stop := stopSignalContext()
+	defer stop()
+	pipeline, err := processingPipeline(ctx, cfg, options.capability)
 	if err != nil {
 		return err
 	}
@@ -106,8 +108,6 @@ func runProcessingDrain(options drainOptions) error {
 		signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 		service.OnDraft = writeNotesDraft(os.Stdout)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	result, err := service.Drain(ctx, options.capability)
 	if err != nil {
 		return err
@@ -129,16 +129,16 @@ func writeNotesDraft(w io.Writer) func(meetingprocessing.DraftUpdate) {
 	}
 }
 
-func processingPipeline(cfg config.Config, capability meetingprocessing.Capability) (*ai.Pipeline, error) {
+func processingPipeline(ctx context.Context, cfg config.Config, capability meetingprocessing.Capability) (*ai.Pipeline, error) {
 	if capability != meetingprocessing.CapabilitySummarization {
 		return nil, nil
 	}
-	provider, err := newAIProvider(cfg.AI)
+	provider, err := newAIProvider(ctx, cfg.AI)
 	if err != nil {
 		return nil, err
 	}
 	if config.IsAgentProvider(cfg.AI.Provider) {
-		if err := provider.Available(); err != nil {
+		if err := provider.Available(ctx); err != nil {
 			return nil, fmt.Errorf("preflight %s before summarization: %w", ai.AgentName(cfg.AI.Provider), err)
 		}
 	}

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gappd-dev/gappd/internal/processgroup"
 )
 
 // AgentInstall is an installed agent CLI that Gappd found on this Mac.
@@ -28,14 +30,14 @@ var (
 
 // FindAgents looks for every supported agent at the same time and returns
 // them in display order.
-func FindAgents() []AgentInstall {
+func FindAgents(ctx context.Context) []AgentInstall {
 	found := make([]AgentInstall, len(agentIDs))
 	var wait sync.WaitGroup
 	for index, id := range agentIDs {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			found[index] = FindAgent(id)
+			found[index] = FindAgent(ctx, id)
 		}()
 	}
 	wait.Wait()
@@ -45,18 +47,18 @@ func FindAgents() []AgentInstall {
 // FindAgent looks for one agent where its installers put it, because a Mac
 // app does not inherit the user's shell PATH. When several installs exist,
 // the newest version wins.
-func FindAgent(id string) AgentInstall {
+func FindAgent(ctx context.Context, id string) AgentInstall {
 	best := AgentInstall{Agent: id}
 	a, err := agentFor(id)
 	if err != nil {
 		return best
 	}
 	var bestVersion [3]int
-	for _, path := range agentCandidates(a) {
+	for _, path := range agentCandidates(ctx, a) {
 		if validateExecutable(a.name(), path) != nil {
 			continue
 		}
-		output, err := newCLI(a, path).probe("--version")
+		output, err := newCLI(a, path).probe(ctx, "--version")
 		if err != nil {
 			continue
 		}
@@ -67,18 +69,18 @@ func FindAgent(id string) AgentInstall {
 		best.Executable, best.Version, bestVersion = path, strings.TrimSpace(output), version
 	}
 	if best.Executable != "" {
-		best.SignedIn = a.checkSignIn(newCLI(a, best.Executable)) == nil
+		best.SignedIn = a.checkSignIn(ctx, newCLI(a, best.Executable)) == nil
 	}
 	return best
 }
 
-func agentCandidates(a agent) []string {
+func agentCandidates(ctx context.Context, a agent) []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = ""
 	}
 	paths := a.installPaths(home)
-	if path := fromLoginShell(a.command()); path != "" {
+	if path := fromLoginShell(ctx, a.command()); path != "" {
 		paths = append(paths, path)
 	}
 	return paths
@@ -98,18 +100,22 @@ func homePaths(home string, relative ...string) []string {
 
 // fromLoginShell asks the user's login shell, which finds installs from
 // version managers such as nvm that use a per-version directory.
-func fromLoginShell(command string) string {
+func fromLoginShell(ctx context.Context, command string) string {
 	shell := os.Getenv("SHELL")
 	if !filepath.IsAbs(shell) {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), agentShellTimeout)
+	ctx, cancel := context.WithTimeout(ctx, agentShellTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, shell, "-lc", "command -v "+command).Output()
-	if err != nil {
+	cmd := exec.Command(shell, "-lc", "command -v "+command)
+	// The user's shell startup files can start processes of their own.
+	processgroup.Configure(cmd)
+	output := cappedWriter{remaining: agentCaptureLimit}
+	cmd.Stdout = &output
+	if err := startAndWait(ctx, cmd); err != nil {
 		return ""
 	}
-	path := strings.TrimSpace(string(output))
+	path := strings.TrimSpace(string(output.bytes()))
 	if !filepath.IsAbs(path) {
 		return ""
 	}

@@ -23,9 +23,9 @@ type agent interface {
 	// envNames are extra environment variables the agent may read.
 	envNames() []string
 	// checkCLI reports whether this install supports every flag Gappd uses.
-	checkCLI(c cli, selection AgentSelection) error
+	checkCLI(ctx context.Context, c cli, selection AgentSelection) error
 	// checkSignIn reports whether the agent can reach a model without user action.
-	checkSignIn(c cli) error
+	checkSignIn(ctx context.Context, c cli) error
 	catalog(ctx context.Context, c cli) (AgentCatalog, error)
 	// complete returns the final answer. A non-empty schema asks for JSON that matches it.
 	complete(ctx context.Context, c cli, selection AgentSelection, req CompletionRequest, schema json.RawMessage) ([]byte, error)
@@ -88,6 +88,9 @@ func ListAgentModels(ctx context.Context, id, executable string) (AgentCatalog, 
 		return AgentCatalog{}, err
 	}
 	if err := validateExecutable(a.name(), executable); err != nil {
+		return AgentCatalog{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return AgentCatalog{}, err
 	}
 	return a.catalog(ctx, newCLI(a, executable))
@@ -301,18 +304,18 @@ func (p *AgentProvider) CompleteJSON(ctx context.Context, req CompletionRequest)
 }
 
 // Available checks the executable, its version, its flags, and its sign-in.
-func (p *AgentProvider) Available() error {
+func (p *AgentProvider) Available(ctx context.Context) error {
 	name := p.agent.name()
 	if err := validateExecutable(name, p.cli.executable); err != nil {
 		return err
 	}
-	if _, err := p.cli.probe("--version"); err != nil {
+	if _, err := p.cli.probe(ctx, "--version"); err != nil {
 		return fmt.Errorf("run %s --version: %w", name, err)
 	}
-	if err := p.agent.checkCLI(p.cli, p.selection); err != nil {
+	if err := p.agent.checkCLI(ctx, p.cli, p.selection); err != nil {
 		return err
 	}
-	return p.agent.checkSignIn(p.cli)
+	return p.agent.checkSignIn(ctx, p.cli)
 }
 
 // requireFlags reports the first flag that help text does not mention.
