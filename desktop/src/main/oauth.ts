@@ -32,6 +32,9 @@ export type OAuthConfig = {
   tokenUrl: string
   scopes: string[]
   callbackPath: '' | `/${string}`
+  /** For a provider that needs one exact callback URL. Without them: 127.0.0.1 and any free port. */
+  callbackHost?: string
+  callbackPort?: number
   authorizeParams?: Record<string, string>
   issuer?: string
 }
@@ -67,7 +70,7 @@ export async function authorizeOAuth(config: OAuthConfig, dependencies: OAuthDep
   dependencies.signal?.throwIfAborted()
   validateConfig(config)
   const pkce = createPkce()
-  const loopback = await startLoopback(config.callbackPath, pkce.state, { timeoutMs: dependencies.timeoutMs, issuer: config.issuer })
+  const loopback = await startLoopback(config.callbackPath, pkce.state, { timeoutMs: dependencies.timeoutMs, issuer: config.issuer, callbackHost: config.callbackHost, callbackPort: config.callbackPort })
   void loopback.code.catch(() => undefined)
   const abort = () => loopback.close()
   dependencies.signal?.addEventListener('abort', abort, { once: true })
@@ -124,7 +127,10 @@ function handleCallback(request: IncomingMessage, response: ServerResponse, path
   try { url = new URL(request.url || '/', `http://${host}`) }
   catch { return respond(response, 400, 'Invalid callback URL') }
   if (url.pathname !== (path || '/')) return respond(response, 404, 'Not found')
-  if (!safeEqual(url.searchParams.get('state') || '', state)) return finishError(response, completion, 'Authorization state did not match.')
+  if (!safeEqual(url.searchParams.get('state') || '', state)) {
+    // Another tab or page can call a fixed port, so the real answer can still come.
+    return respondPage(response, 400, callbackPage({ ok: false, problem: 'This tab belongs to another sign-in attempt.' }), () => undefined)
+  }
   if (['state', 'code', 'error', 'iss'].some(key => url.searchParams.getAll(key).length > 1)) return finishError(response, completion, 'Invalid authorization callback.')
   if (issuer && url.searchParams.get('iss') !== issuer) return finishError(response, completion, 'Authorization issuer did not match.')
   if (url.searchParams.has('error')) return finishError(response, completion, 'Authorization was not completed. Try again.')

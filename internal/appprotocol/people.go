@@ -44,6 +44,33 @@ func BuildPersonActionItems(items []db.PersonActionItem) []PersonActionItem {
 	return result
 }
 
+type MeetingActionItemsInput struct {
+	ID string `json:"id"`
+}
+
+// MeetingActionItem is one action item from a Meeting's notes. Owner is the Person labeled on the
+// owner's speaker key, else the owner as the notes name it. Mine is true for the user's own speaker. Quote is what was said.
+type MeetingActionItem struct {
+	Task       string `json:"task"`
+	Owner      string `json:"owner,omitempty"`
+	Mine       bool   `json:"mine,omitempty"`
+	OwnerEmail string `json:"ownerEmail,omitempty"`
+	Deadline   string `json:"deadline,omitempty"`
+	Quote      string `json:"quote,omitempty"`
+}
+
+type MeetingActionItemsResponse struct {
+	Items []MeetingActionItem `json:"items"`
+}
+
+func BuildMeetingActionItems(items []db.MeetingActionItem) []MeetingActionItem {
+	result := make([]MeetingActionItem, 0, len(items))
+	for _, item := range items {
+		result = append(result, MeetingActionItem(item))
+	}
+	return result
+}
+
 type PersonFactsInput struct {
 	ID string `json:"id"`
 }

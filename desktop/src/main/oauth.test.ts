@@ -105,17 +105,17 @@ test('reports a busy fixed callback port', async (context) => {
   await assert.rejects(startLoopback('/callback', 'state', { callbackPort: port }), /local port \d+ is in use/)
 })
 
-test('loopback authorization rejects mismatched state', async () => {
+test('a callback with the wrong state is refused and does not end the sign-in', async () => {
   await assert.rejects(authorizeOAuth(CONFIG, {
     openExternal: async (url) => {
       const authorization = new URL(url)
       const callback = new URL(authorization.searchParams.get('redirect_uri')!)
       callback.searchParams.set('code', 'code')
       callback.searchParams.set('state', 'wrong')
-      await fetch(callback)
+      assert.equal((await fetch(callback)).status, 400)
     },
     timeoutMs: 500,
-  }), /state did not match/)
+  }), /timed out/)
 })
 
 test('token parser rejects missing access tokens', () => {

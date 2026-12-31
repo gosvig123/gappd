@@ -14,8 +14,9 @@ import { configureAgent, findAgents, providerModels, providerStatus, useLocalPro
 import { connectGoogleCalendar, disconnectGoogleCalendar, gmailThreads, importGoogleContacts, googleCalendarSnapshot, onGoogleCalendarChange, openGmailThread, syncGoogleCalendar } from './google/calendar-service'
 import { collectCalendarContacts } from '../shared/calendar-contacts'
 import { parseGoogleAccess } from './google/google-access'
-import { assignSpeaker, getDevices, listMeetings, listPeople, hidePersonFact, mergePeople, personActionItems, personFacts, personSummary, queuePersonFacts, retryDiarization, searchMeetings, setMeetingLanguage, updatePerson, showMeeting, speakerClip } from './meetings'
+import { assignSpeaker, getDevices, listMeetings, listPeople, hidePersonFact, mergePeople, personActionItems, meetingActionItems, personFacts, personSummary, queuePersonFacts, retryDiarization, searchMeetings, setMeetingLanguage, updatePerson, showMeeting, speakerClip } from './meetings'
 import { linkCalendar, participantContext, savedMeetingCalendarLinks } from './participant-calendar'
+import { linear } from './linear/service'
 import { draftAgenda, listAgendas, onAgendasChange, saveAgendaItems } from './agenda'
 import { startMeetingRecordingWorkflow, stopMeetingRecordingWorkflow, setPreferredRecordingDevice, setPreferredRecordingLanguage } from './meeting-recording-workflow'
 import { getRecordingState, onRecordingStateChange } from './state'
@@ -58,6 +59,7 @@ const IPC_HANDLERS: MainHandlers = {
     updatePerson: (_event, input) => updatePerson(input),
     mergePeople: (_event, input) => mergePeople(input),
     personActionItems: (_event, id: string) => personActionItems(id),
+    actionItems: (_event, id: string) => meetingActionItems(id),
     personFacts: (_event, id: string) => personFacts(id),
     hidePersonFact: (_event, input) => hidePersonFact(input),
     queuePersonFacts: (_event, id: string) => queuePersonFacts(id),
@@ -79,6 +81,15 @@ const IPC_HANDLERS: MainHandlers = {
     list: () => listAgendas(),
     draft: (_event, eventKey: string) => draftAgenda(String(eventKey)),
     save: (_event, eventKey: string, items: unknown) => saveAgendaItems(String(eventKey), items),
+  },
+  linear: {
+    status: () => linear().status(),
+    connect: (event) => returnToApp(event, linear().connect()),
+    disconnect: () => linear().disconnect(),
+    reviewOptions: (_event, meetingId: string) => linear().reviewOptions(String(meetingId)),
+    issues: (_event, meetingId: string) => linear().issues(String(meetingId)),
+    create: (_event, input) => linear().create(input),
+    openIssue: (_event, meetingId: string, id: string) => linear().openIssue(String(meetingId), String(id)),
   },
   recording: {
     start: (_event, input: StartRecordingInput) => startMeetingRecordingWorkflow(input),

@@ -8,7 +8,8 @@ import type { ErrorReportStatus, RendererError } from './error-report'
 import type { AIAppId, AIAppStatus } from './ai-apps'
 import type { RemoteAccessStatus, RemoteAIServiceId } from './remote-access'
 import type { Agenda, AgendaItem } from './agenda'
-import type { AssignSpeakerInput, HidePersonFactInput, ImportPeopleResult, LinkCalendarInput, MergePeopleInput, ParticipantContext, PersonActionItem, PersonFacts, PersonSummary, SavedPerson, UpdatePersonInput, SpeakerClip, SpeakerClipInput } from './participant-contract'
+import type { LinearCreateInput, LinearCreateResult, LinearIssue, LinearOptions, LinearStatus } from './linear'
+import type { AssignSpeakerInput, HidePersonFactInput, ImportPeopleResult, LinkCalendarInput, MeetingActionItem, MergePeopleInput, ParticipantContext, PersonActionItem, PersonFacts, PersonSummary, SavedPerson, UpdatePersonInput, SpeakerClip, SpeakerClipInput } from './participant-contract'
 export type { ManagedRuntimeSnapshot, RecordingState, UpdateStatus } from './contracts'
 
 export type CapturePermissionTarget = 'microphone' | 'screen-recording'
@@ -53,6 +54,7 @@ export type IpcInvokeContract = {
     updatePerson: OperationSpec<[input: UpdatePersonInput], SavedPerson[]>
     mergePeople: OperationSpec<[input: MergePeopleInput], SavedPerson[]>
     personActionItems: OperationSpec<[id: string], PersonActionItem[]>
+    actionItems: OperationSpec<[id: string], MeetingActionItem[]>
     personFacts: OperationSpec<[id: string], PersonFacts>
     hidePersonFact: OperationSpec<[input: HidePersonFactInput], PersonFacts>
     queuePersonFacts: OperationSpec<[id: string], PersonFacts>
@@ -69,6 +71,15 @@ export type IpcInvokeContract = {
     list: OperationSpec<[], Record<string, Agenda>>
     draft: OperationSpec<[eventKey: string], Agenda>
     save: OperationSpec<[eventKey: string, items: AgendaItem[]], Agenda>
+  }
+  linear: {
+    status: OperationSpec<[], LinearStatus>
+    connect: OperationSpec<[], LinearStatus>
+    disconnect: OperationSpec<[], LinearStatus>
+    reviewOptions: OperationSpec<[meetingId: string], LinearOptions>
+    issues: OperationSpec<[meetingId: string], LinearIssue[]>
+    create: OperationSpec<[input: LinearCreateInput], LinearCreateResult>
+    openIssue: OperationSpec<[meetingId: string, id: string], void>
   }
   recording: {
     start: OperationSpec<[input: StartRecordingInput], RecordingState>
@@ -156,11 +167,12 @@ export const IPC_OPERATIONS = {
   },
   meetings: {
     list: 'meetings:list', search: 'meetings:search', show: 'meetings:show', retryDiarization: 'meetings:retryDiarization', setLanguage: 'meetings:setLanguage', delete: 'meetings:delete',
-    people: 'meetings:people', updatePerson: 'meetings:updatePerson', mergePeople: 'meetings:mergePeople', personActionItems: 'meetings:personActionItems', personFacts: 'meetings:personFacts', hidePersonFact: 'meetings:hidePersonFact', queuePersonFacts: 'meetings:queuePersonFacts', personSummary: 'meetings:personSummary', importGoogleContacts: 'meetings:importGoogleContacts', assignSpeaker: 'meetings:assignSpeaker', speakerClip: 'meetings:speakerClip',
+    people: 'meetings:people', updatePerson: 'meetings:updatePerson', mergePeople: 'meetings:mergePeople', personActionItems: 'meetings:personActionItems', actionItems: 'meetings:actionItems', personFacts: 'meetings:personFacts', hidePersonFact: 'meetings:hidePersonFact', queuePersonFacts: 'meetings:queuePersonFacts', personSummary: 'meetings:personSummary', importGoogleContacts: 'meetings:importGoogleContacts', assignSpeaker: 'meetings:assignSpeaker', speakerClip: 'meetings:speakerClip',
     participantContext: 'meetings:participantContext', calendarLinks: 'meetings:calendarLinks', linkCalendar: 'meetings:linkCalendar',
     exportRecording: 'meetings:exportRecording',
   },
   agenda: { list: 'agenda:list', draft: 'agenda:draft', save: 'agenda:save' },
+  linear: { status: 'linear:status', connect: 'linear:connect', disconnect: 'linear:disconnect', reviewOptions: 'linear:reviewOptions', issues: 'linear:issues', create: 'linear:create', openIssue: 'linear:openIssue' },
   recording: { start: 'recording:start', stop: 'recording:stop', getStatus: 'recording:getStatus', prepareLanguage: 'recording:prepareLanguage', setLanguage: 'recording:setLanguage', setDevice: 'recording:setDevice' },
   managedRuntime: { status: 'managedRuntime:status', prepare: 'managedRuntime:prepare' },
   aiProvider: { status: 'aiProvider:status', find: 'aiProvider:find', models: 'aiProvider:models', configureAgent: 'aiProvider:configureAgent', useLocal: 'aiProvider:useLocal' },

@@ -35,6 +35,8 @@ The signing setup exports `CSC_KEYCHAIN` so Electron Builder uses the verified k
 
 Calendar-enabled releases also require the public `GAPPD_GOOGLE_OAUTH_CLIENT_ID` repository variable and the `GAPPD_GOOGLE_OAUTH_CLIENT_SECRET` repository secret, both from the Desktop client in the Gappd Production Google Cloud project. The build bakes both into the app, which exchanges and refreshes Google tokens directly with Google. Google requires the Desktop client secret at its token endpoint but does not treat it as confidential in an installed app.
 
+Linear issues need the public `GAPPD_LINEAR_CLIENT_ID` repository variable; without it the build hides Linear. Create a public OAuth application at <https://linear.app/settings/api/applications/new> with the callback URL `http://localhost:47831/linear/callback`. Gappd signs in with PKCE and needs no client secret. For a development run, set the same variable in the environment.
+
 Releases are signed by the Apple Developer team `7ZM2H3RN94` (Apple Account kristian_gosvig@hotmail.com); the certificate and the app-specific password are in NordPass. Builds up to 0.1.37 were signed by team `X95828B7PG`: macOS does not install an update signed by another team, so those installs do not update themselves, and their users download Gappd again once.
 
 Required secrets:

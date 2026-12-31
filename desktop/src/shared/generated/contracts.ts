@@ -53,6 +53,23 @@ export type PersonActionItem = {
   deadline?: string
 }
 
+export type MeetingActionItemsInput = {
+  id: string
+}
+
+export type MeetingActionItemsResponse = {
+  items: MeetingActionItem[]
+}
+
+export type MeetingActionItem = {
+  task: string
+  owner?: string
+  mine?: boolean
+  ownerEmail?: string
+  deadline?: string
+  quote?: string
+}
+
 export type PersonFactsInput = {
   id: string
 }

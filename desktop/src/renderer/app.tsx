@@ -6,6 +6,7 @@ import { useSavedPeople } from './hooks/use-app-data'
 import { useAgendas } from './hooks/use-agendas'
 import { useDashboardData } from './hooks/use-dashboard-data'
 import { useGoogleCalendar } from './hooks/use-google-calendar'
+import { useLinear } from './hooks/use-linear'
 import { useManagedRuntime } from './hooks/use-managed-runtime'
 import { useMeetingEvents } from './hooks/use-meeting-events'
 import { useSetupPermissions } from './hooks/use-setup-permissions'
@@ -18,6 +19,7 @@ export function App() {
   const permissions = useSetupPermissions(true)
   const dashboard = useDashboardData(true)
   const calendar = useGoogleCalendar()
+  const linear = useLinear()
   const update = useUpdateStatus()
   const [theme, setTheme] = useTheme()
   const { events: meetingEvents, linkCalendar: linkMeetingCalendar } = useMeetingEvents(dashboard.meetings)
@@ -25,7 +27,7 @@ export function App() {
   const agendas = useAgendas()
   const [dismissals, setDismissals] = useState<ReadonlySet<string>>(() => new Set<string>())
   const actions = useAppActions({ dashboard, permissions, calendar, update, runtime, setDismissals, setTheme, linkMeetingCalendar, setPeople })
-  const view = buildView({ dashboard, permissions, calendar, update, runtime, meetingEvents, people, agendas, theme, dismissals, actions })
+  const view = buildView({ dashboard, permissions, calendar, linear, update, runtime, meetingEvents, people, agendas, theme, dismissals, actions })
   return <AppShell view={view} />
 }
 
@@ -33,6 +35,7 @@ type Inputs = {
   dashboard: ReturnType<typeof useDashboardData>
   permissions: ReturnType<typeof useSetupPermissions>
   calendar: ReturnType<typeof useGoogleCalendar>
+  linear: ReturnType<typeof useLinear>
   update: ReturnType<typeof useUpdateStatus>
   runtime: ReturnType<typeof useManagedRuntime>
   meetingEvents: Map<string, CalendarEventSummary>
@@ -57,7 +60,7 @@ function buildView(input: Inputs): AppView {
     recoveringStale: dashboard.recoveringStale, staleRecoveryNotice: dashboard.staleRecoveryNotice,
     permissionStatus: permissions.state.status,
     runtime: runtime.status, runtimeBusy: runtime.busy, runtimeLoading: runtime.loading,
-    update: update.status, calendar: calendar.snapshot, calendarController: calendar,
+    update: update.status, calendar: calendar.snapshot, calendarController: calendar, linear: input.linear,
     calendarBusy: calendar.busy, calendarError: calendar.error,
     language: dashboard.language, theme: input.theme,
     alertDismissals: input.dismissals, actions: input.actions,

@@ -18,6 +18,7 @@ function buildOperationApi(): IpcInvokeApi {
     managedRuntime: invokeGroup('managedRuntime'),
     aiProvider: invokeGroup('aiProvider'),
     googleCalendar: invokeGroup('googleCalendar'),
+    linear: invokeGroup('linear'),
     meetingUpload: invokeGroup('meetingUpload'),
     update: invokeGroup('update'),
     startup: invokeGroup('startup'),

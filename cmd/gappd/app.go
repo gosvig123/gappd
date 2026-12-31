@@ -56,7 +56,7 @@ func appDevicesCmd() *cobra.Command {
 
 func appMeetingsCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "meetings", Short: "Machine-readable meeting access"}
-	cmd.AddCommand(appAgendaCmd(), appVoiceTargetsCmd(), appRecognizeSpeakersCmd(), appMeetingTimesCmd(), appPeopleCmd(), appUpdatePersonCmd(), appMergePeopleCmd(), appPersonActionItemsCmd(), appPersonFactsCmd(), appExtractPersonFactsCmd(), appHidePersonFactCmd(), appQueuePersonFactsCmd(), appPersonSummaryCmd(), appImportPeopleCmd(), appAssignSpeakerCmd(), appSpeakerClipCmd(), appVideoAssetCmd(), appCompactStorageCmd(), appMeetingsListCmd(), appMeetingsSearchCmd(), appMeetingsShowCmd(), appMeetingsRetryDiarizationCmd(), appMeetingsSetCalendarTitleCmd(), appMeetingsDeleteCmd(), appMeetingsSetLanguageCmd())
+	cmd.AddCommand(appAgendaCmd(), appVoiceTargetsCmd(), appRecognizeSpeakersCmd(), appMeetingTimesCmd(), appPeopleCmd(), appUpdatePersonCmd(), appMergePeopleCmd(), appPersonActionItemsCmd(), appMeetingActionItemsCmd(), appPersonFactsCmd(), appExtractPersonFactsCmd(), appHidePersonFactCmd(), appQueuePersonFactsCmd(), appPersonSummaryCmd(), appImportPeopleCmd(), appAssignSpeakerCmd(), appSpeakerClipCmd(), appVideoAssetCmd(), appCompactStorageCmd(), appMeetingsListCmd(), appMeetingsSearchCmd(), appMeetingsShowCmd(), appMeetingsRetryDiarizationCmd(), appMeetingsSetCalendarTitleCmd(), appMeetingsDeleteCmd(), appMeetingsSetLanguageCmd())
 	return cmd
 }
 

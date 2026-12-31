@@ -13,6 +13,7 @@ import { notesAvailability } from '../../lib/setup-steps'
 import { NotesChoicePanel, useNotesChoice } from '../notes-choice'
 import { meetingDurationLabel } from '../../lib/meeting-grouping'
 import { calendarEventKey } from '../../../shared/calendar-contract'
+import { LinearIssues } from './linear-issues'
 import { AgendaPanel } from '../agenda'
 import type { ConfirmController } from '../confirm'
 import { MeetingEventPicker, useMeetingCalendar, type MeetingCalendar } from './calendar-event'
@@ -94,6 +95,8 @@ function PanelContent({ view, meeting, transcript, tab, calendar, seekTo, onSeek
       {tab === 'recording' && replayReady(meeting) ? null : people}
       <section className="app-panel-pane" role="tabpanel" id={`app-pane-${tab}`} aria-labelledby={`app-tab-${tab}`} tabIndex={0}>
         {tab === 'summary' ? <SummaryPane view={view} transcript={transcript} /> : null}
+        {/* Hidden, not removed: a review keeps its edits while the user reads the transcript. */}
+        {view.linear.status?.configured ? <div hidden={tab !== 'summary'}><LinearIssues key={`${meeting.id} ${view.linear.status.workspace}`} meeting={meeting} connected={Boolean(view.linear.status.workspace)} /></div> : null}
         {tab === 'summary' ? <LinkedAgenda view={view} calendar={calendar} /> : null}
         {tab === 'recording' ? <RecordingPane meeting={meeting} text={transcript} people={people} seekTo={seekTo} onSeek={onSeek} currentSec={currentSec} onTimeChange={onTimeChange} /> : null}
       </section>

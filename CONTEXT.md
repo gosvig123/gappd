@@ -31,6 +31,9 @@ A person listed on a calendar event whose attendance and voice identity still ne
 **Google Calendar connection**:
 Read-only authorization for one Google account's primary calendar, with independent synchronization, errors, reconnect, and disconnect behavior.
 
+**Linear connection**:
+Optional sign-in to one Linear workspace. The user reviews a **Meeting**'s action items as issue drafts; Gappd creates only the ones they tick, and keeps which issue came from which **Meeting** on this Mac.
+
 **Google access**:
 Optional extra read-only access on a **Google Calendar connection**: Gmail (recent threads with a **Person**) or Contacts (import saved Google contacts as People).
 
@@ -81,6 +84,7 @@ One anonymous description of one failure in the app (step, error type and code, 
 - A **Voice suggestion** considers every Person with voice evidence, but never labels a speaker, changes the transcript, or adds voice evidence; confirming it is a manual label. Closer voices are auto-filled instead.
 - Speaker auto-fill uses confirmed **Calendar invitee** emails as a candidate constraint, or a manually confirmed remote **Person** and previous confirmed coattendance; Calendar alone never identifies a voice.
 - A **Meeting** can retain a calendar event snapshot to suggest **Calendar invitees** when labeling speakers.
+- Disconnecting the **Linear connection** removes its authorization; the record of created issues stays until the **Meeting** is deleted, and the issues always stay in Linear.
 - Disconnecting one **Google Calendar connection** removes only that account's authorization and Calendar cache; existing **Meetings** and their confirmed Calendar snapshots remain.
 - **Google access** is asked for only when the user picks it, and only in a build where Google has verified its scope. Google has verified Contacts, so every build offers it. A release build never asks for Gmail; only an unpackaged run with `GAPPD_GMAIL_REVIEW=1` can.
 - Gmail threads are read from Google only when the user opens a **Person**'s Email panel; Gappd stores no mail and sends none to AI or servers. Contact import saves only the name and email of each contact that is not already a **Person**, and fills the email of the one **Person** with that name and no email.

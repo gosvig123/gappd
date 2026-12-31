@@ -26,6 +26,7 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       GAPPD_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GAPPD_GOOGLE_OAUTH_CLIENT_ID }}
       GAPPD_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GAPPD_GOOGLE_OAUTH_CLIENT_SECRET }}
+      GAPPD_LINEAR_CLIENT_ID: ${{ vars.GAPPD_LINEAR_CLIENT_ID }}
       # The cloud identity is baked in, because a packaged build cannot read a runtime
       # environment variable. validate-desktop-release-config.sh requires the production values.
       GAPPD_CLERK_ISSUER_URL: ${{ vars.GAPPD_CLERK_ISSUER_URL }}

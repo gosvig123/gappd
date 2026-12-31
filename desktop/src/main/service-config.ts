@@ -1,5 +1,6 @@
 declare const __GAPPD_GOOGLE_OAUTH_CLIENT_ID__: string
 declare const __GAPPD_GOOGLE_OAUTH_CLIENT_SECRET__: string
+declare const __GAPPD_LINEAR_CLIENT_ID__: string
 declare const __GAPPD_CLERK_ISSUER_URL__: string
 declare const __GAPPD_CLERK_CLIENT_ID__: string
 
@@ -21,6 +22,11 @@ function buildGoogleClientId(): string {
 
 function buildGoogleClientSecret(): string {
   return typeof __GAPPD_GOOGLE_OAUTH_CLIENT_SECRET__ === 'string' ? __GAPPD_GOOGLE_OAUTH_CLIENT_SECRET__.trim() : ''
+}
+
+/** The public client ID of the Linear OAuth application. Without it, the app hides Linear. */
+export function linearClientId(): string {
+  return (typeof __GAPPD_LINEAR_CLIENT_ID__ === 'string' ? __GAPPD_LINEAR_CLIENT_ID__.trim() : '') || process.env.GAPPD_LINEAR_CLIENT_ID?.trim() || ''
 }
 
 const DEVELOPMENT_ISSUER = 'https://learning-mutt-4805.clerk.accounts.dev'

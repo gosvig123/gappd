@@ -7,6 +7,7 @@ import { meetingProgressLabel } from '../components/meeting/progress'
 import { contactName } from './person-identity'
 import type { GoogleCalendarController } from '../hooks/use-google-calendar'
 import type { SetupPermissionStatus } from '../hooks/use-setup-permissions'
+import type { LinearController } from '../hooks/use-linear'
 import type { ThemeName } from '../hooks/use-theme'
 
 /**
@@ -41,6 +42,7 @@ export type AppView = {
   update: UpdateStatus | null
   calendar: CalendarSnapshot | null
   calendarController: GoogleCalendarController
+  linear: LinearController
   calendarBusy: string | null
   calendarError: string | null
   language: string

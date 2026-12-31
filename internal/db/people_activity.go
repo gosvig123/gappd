@@ -49,3 +49,43 @@ ORDER BY m.started_at DESC, CAST(a.key AS INTEGER)`, name, personID)
 	}
 	return items, rows.Err()
 }
+
+// MeetingActionItem is one action item from the notes of a Meeting.
+type MeetingActionItem struct {
+	Task       string
+	Owner      string
+	Mine       bool
+	OwnerEmail string
+	Deadline   string
+	Quote      string
+}
+
+// MeetingActionItems lists the action items of one Meeting in note order. It is empty while the
+// notes are written again. As in PersonActionItems, the owner is a speaker key or a full name; a
+// name that two People share gives no email.
+func (d *DB) MeetingActionItems(meetingID string) ([]MeetingActionItem, error) {
+	rows, err := d.Conn.Query(`SELECT json_extract(a.value,'$.task'),
+ COALESCE(p.name, trim(json_extract(a.value,'$.owner')), ''),
+ COALESCE(lower(trim(json_extract(a.value,'$.owner'))) = lower(?), 0),
+ COALESCE(p.email, (SELECT CASE WHEN COUNT(*)=1 THEN MAX(n.email) END FROM people n
+  WHERE lower(n.name) = lower(trim(json_extract(a.value,'$.owner')))), ''),
+ COALESCE(json_extract(a.value,'$.deadline'),''), COALESCE(json_extract(a.value,'$.evidence[0].text'),'')
+FROM meetings m, json_each(CASE WHEN json_valid(m.extraction_json) THEN m.extraction_json ELSE '{}' END, '$.action_items') a
+LEFT JOIN meeting_speakers s ON s.meeting_id=m.id AND lower(s.speaker_key) = lower(trim(json_extract(a.value,'$.owner')))
+LEFT JOIN people p ON p.id=s.person_id
+WHERE m.id=? AND COALESCE(json_extract(a.value,'$.task'),'') <> ''
+ORDER BY CAST(a.key AS INTEGER)`, SpeakerYou, meetingID)
+	if err != nil {
+		return nil, fmt.Errorf("list action items of meeting %s: %w", meetingID, err)
+	}
+	defer rows.Close()
+	items := make([]MeetingActionItem, 0)
+	for rows.Next() {
+		var item MeetingActionItem
+		if err := rows.Scan(&item.Task, &item.Owner, &item.Mine, &item.OwnerEmail, &item.Deadline, &item.Quote); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}

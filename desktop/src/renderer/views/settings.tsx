@@ -9,6 +9,7 @@ import { runtimeErrorView, runtimeOperationLabel, runtimeStatusTone, type Manage
 import { SettingsLayout } from '../components/settings/layout'
 import { LocalAIErrorBanner } from '../components/settings/local-ai-error-banner'
 import { GoogleCalendarPanel } from '../components/settings/google-calendar-panel'
+import { LinearPanel } from '../components/settings/linear-panel'
 import { NotesProviderPanel } from '../components/settings/notes-provider-panel'
 import { UsagePanel } from '../components/settings/usage-panel'
 import { ErrorReportsPanel } from '../components/settings/error-reports-panel'
@@ -16,6 +17,7 @@ import { ConnectAIPanel } from '../components/settings/connect-ai-panel'
 import { THEME_OPTIONS, type ThemeName } from '../hooks/use-theme'
 import '../components/atoms.css'
 import type { GoogleCalendarController } from '../hooks/use-google-calendar'
+import type { LinearController } from '../hooks/use-linear'
 
 type SettingsViewProps = {
   initialCategory?: string
@@ -23,15 +25,16 @@ type SettingsViewProps = {
   onThemeChange: (theme: ThemeName) => void
   localAI: { status: ManagedRuntimeSnapshot | null; loading: boolean; busy: boolean; onRepair: () => void }
   calendar: GoogleCalendarController
+  linear: LinearController
   developerDebugEnabled: boolean
 }
 
 
-export function SettingsView({ theme, onThemeChange, localAI, calendar, developerDebugEnabled, initialCategory }: SettingsViewProps) {
+export function SettingsView({ theme, onThemeChange, localAI, calendar, linear, developerDebugEnabled, initialCategory }: SettingsViewProps) {
   const categories = [
     { label: 'General', content: <><AppearancePanel theme={theme} onThemeChange={onThemeChange} /><StartupPanel /><UsagePanel /><ErrorReportsPanel /></> },
     { label: 'Meeting processing', content: <NotesProviderPanel runtime={localAI.status} onRepair={localAI.onRepair} /> },
-    { label: 'Connections', content: <><ConnectAIPanel /><GoogleCalendarPanel calendar={calendar} /><MeetingUploadPanel /></> },
+    { label: 'Connections', content: <><ConnectAIPanel /><GoogleCalendarPanel calendar={calendar} /><LinearPanel linear={linear} /><MeetingUploadPanel /></> },
   ]
   if (developerDebugEnabled) categories.push({ label: 'Developer Debug', content: <LocalAIDebug {...localAI} /> })
   return <SettingsLayout categories={categories} initialCategory={initialCategory} />

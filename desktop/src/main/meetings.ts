@@ -5,6 +5,7 @@ import { requestDrains, requestPersonFacts, requestSpeakerRecognition } from './
 import { usingSummaryRuntime } from './summary-runtime'
 import { forgetMeetingCalendar } from './participant-calendar'
 import { forgetAgendaMeeting } from './agenda'
+import { linear } from './linear/service'
 import { logFailure } from './error-log'
 
 export async function getDevices(): Promise<Device[]> {
@@ -57,6 +58,10 @@ export async function deleteMeeting(id: string): Promise<MeetingDeleteResponse> 
     logFailure('meeting.delete-agenda', 'Meeting agenda cleanup failed:', cause)
     result.artifactWarning = 'The Meeting was deleted, but related local context could not be removed.'
   })
+  await linear().forgetMeeting(id).catch((cause) => {
+    logFailure('meeting.delete-linear', 'Meeting Linear cleanup failed:', cause)
+    result.artifactWarning = 'The Meeting was deleted, but related local context could not be removed.'
+  })
   return result
 }
 
@@ -73,6 +78,10 @@ export async function updatePerson(input: UpdatePersonInput) {
 
 export async function personActionItems(id: string) {
   return (await requestCommand('meetings.personActionItems', { id })).items
+}
+
+export async function meetingActionItems(id: string) {
+  return (await requestCommand('meetings.actionItems', { id })).items
 }
 
 export async function personFacts(id: string) {

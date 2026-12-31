@@ -3,12 +3,13 @@ import test from 'node:test'
 // @ts-expect-error Node type stripping requires explicit TypeScript extension.
 import { loadSourceModule } from './source-module-test-helper.ts'
 
-function meetings(deleteResult: () => Promise<unknown>, cleanup: () => Promise<void>, agendaCleanup: (id: string) => Promise<void> = async () => {}) {
+function meetings(deleteResult: () => Promise<unknown>, cleanup: () => Promise<void>, agendaCleanup: (id: string) => Promise<void> = async () => {}, linearCleanup: (id: string) => Promise<void> = async () => {}) {
   return loadSourceModule(new URL('./meetings.ts', import.meta.url), {
     './app-protocol': { requestCommand: deleteResult },
     './drain-coordinator': { requestDrains() {}, requestPersonFacts() {}, requestSpeakerRecognition() {} },
     './summary-runtime': { usingSummaryRuntime: async (work: (env: object) => Promise<unknown>) => work({}) },
     './participant-calendar': { forgetMeetingCalendar: cleanup },
+    './linear/service': { linear: () => ({ forgetMeeting: linearCleanup }) },
     './agenda': { forgetAgendaMeeting: agendaCleanup },
   }, { console: { error() {} } })
 }
@@ -42,4 +43,11 @@ test('Agenda cleanup warning remains path-free after Meeting deletion', async ()
   const result = await module.deleteMeeting('test-id')
   assert.match(result.artifactWarning, /related local context/)
   assert.doesNotMatch(result.artifactWarning, /private\/tmp|meeting-agendas\.enc/)
+})
+
+test('Linear cleanup warning remains path-free after Meeting deletion', async () => {
+  const module = meetings(async () => ({ deletedId: 'test-id' }), async () => {}, async () => {}, async () => { throw new Error('/private/tmp/managed/linear.enc') })
+  const result = await module.deleteMeeting('test-id')
+  assert.match(result.artifactWarning, /related local context/)
+  assert.doesNotMatch(result.artifactWarning, /private\/tmp|linear\.enc/)
 })

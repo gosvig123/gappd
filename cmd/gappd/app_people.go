@@ -58,6 +58,23 @@ func appPersonActionItemsCmd() *cobra.Command {
 	return cmd
 }
 
+func appMeetingActionItemsCmd() *cobra.Command {
+	cmd := meetingJSONCommand("action-items [meeting-id]", cobra.ExactArgs(1), func(args []string) error {
+		_, store, err := loadStore()
+		if err != nil {
+			return err
+		}
+		defer store.Close()
+		items, err := store.MeetingActionItems(args[0])
+		if err != nil {
+			return err
+		}
+		return writeJSON(appprotocol.MeetingActionItemsResponse{Items: appprotocol.BuildMeetingActionItems(items)})
+	})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	return cmd
+}
+
 func appImportPeopleCmd() *cobra.Command {
 	var contactsJSON string
 	cmd := meetingJSONCommand("import-people", nil, func(_ []string) error {
