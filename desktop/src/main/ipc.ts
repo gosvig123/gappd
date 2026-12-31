@@ -30,6 +30,7 @@ import { isExpectedError, reportFailure } from './error-log'
 import { ipcOperation, type RendererError } from '../shared/error-report'
 import { aiAppStatuses, connectAIApp, disconnectAIApp } from './ai-apps'
 import { isAIAppId, type AIAppId } from '../shared/ai-apps'
+import { unlessQuitting } from './cli-command'
 
 type Awaitable<T> = T | Promise<T>
 type IpcHandler = Parameters<typeof ipcMain.handle>[1]
@@ -141,9 +142,9 @@ const IPC_HANDLERS: MainHandlers = {
     },
   },
   aiApps: {
-    status: () => aiAppStatuses(),
-    connect: (_event, id: AIAppId) => connectAIApp(aiAppId(id)),
-    disconnect: (_event, id: AIAppId) => disconnectAIApp(aiAppId(id)),
+    status: () => unlessQuitting(aiAppStatuses()),
+    connect: (_event, id: AIAppId) => unlessQuitting(connectAIApp(aiAppId(id))),
+    disconnect: (_event, id: AIAppId) => unlessQuitting(disconnectAIApp(aiAppId(id))),
   },
   remoteAccess: {
     status: () => remoteAccess().status(),
