@@ -166,14 +166,16 @@ for (const step of ['remove', 'add']) {
   })
 }
 
-test('quit gives a hung restore only its short grace', { timeout: 15_000 }, async (t) => {
+test('quit stays short when the update and its restore both ignore SIGTERM', { timeout: 15_000 }, async (t) => {
   const { apps, commands, script, pids, writeEntry } = setup(t)
-  script('claude', fakeClaude('add', `[ "$2" = add-json ] && { echo $$ > restore.pid; ${HANG}; }`))
+  script('claude', fakeClaude('add', `[ "$2" = remove ] || trap '' TERM
+[ "$2" = add-json ] && { echo $$ > restore.pid; ${HANG}; }`))
   writeEntry(OLD_ENTRY)
   void apps.connectAIApp('claude_code').catch(() => undefined)
   const processes = await pids('cli.pid')
   const start = Date.now()
   await commands.stopCliCommands()
-  assert.ok(Date.now() - start < 4_000, `quit took ${Date.now() - start} ms`)
+  // About 4.5 s; with the full 2 s kill grace for the restore too, it was 6 s.
+  assert.ok(Date.now() - start < 5_500, `quit took ${Date.now() - start} ms`)
   assert.ok(await gone([...processes, ...await pids('restore.pid')]))
 })

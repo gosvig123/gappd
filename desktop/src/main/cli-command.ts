@@ -6,6 +6,9 @@ import { setImmediate, setTimeout as sleep } from 'node:timers/promises'
 // helper that moved to its own session is out of reach. internal/ai/agent_cli.go does the same.
 
 const KILL_GRACE_MS = 2_000
+// For a command that already had its own time after quit, so quit stays under 5 seconds in the worst case.
+const LATE_KILL_GRACE_MS = 500
+const MAX_OUTPUT_CHARS = 1024 * 1024
 const POLL_MS = 25
 const QUITTING = 'Gappd is quitting'
 
@@ -50,8 +53,8 @@ async function run(executable: string, args: string[], { env, timeoutMs, quitGra
   const child = spawn(executable, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   let stdout = ''
   let stderr = ''
-  child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk })
-  child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk })
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => { if (stdout.length < MAX_OUTPUT_CHARS) stdout += chunk })
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => { if (stderr.length < MAX_OUTPUT_CHARS) stderr += chunk })
   const closed = new Promise<void>((resolve) => { child.once('close', () => resolve()) })
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
     child.once('error', reject)
@@ -61,7 +64,7 @@ async function run(executable: string, args: string[], { env, timeoutMs, quitGra
   try {
     const exit = await Promise.race([exited, limit.reached])
     // Also after the CLI itself exits, because a helper it started can still run.
-    await stopGroup(child.pid as number)
+    await stopGroup(child.pid as number, quit.signal.aborted && quitGraceMs > 0 ? LATE_KILL_GRACE_MS : KILL_GRACE_MS)
     if (!exit) throw new Error(quit.signal.aborted ? QUITTING : `no answer after ${timeoutMs / 1000} seconds`)
     // The last output can arrive after the exit.
     await Promise.race([closed, limit.reached])
@@ -86,9 +89,9 @@ function stopLimit(timeoutMs: number, quitGraceMs: number): { reached: Promise<v
   return { reached, clear: () => { timers.forEach(clearTimeout); quit.signal.removeEventListener('abort', onQuit) } }
 }
 
-async function stopGroup(leader: number): Promise<void> {
+async function stopGroup(leader: number, graceMs: number): Promise<void> {
   if (!signalGroup(leader, 'SIGTERM')) return
-  const deadline = Date.now() + KILL_GRACE_MS
+  const deadline = Date.now() + graceMs
   while (Date.now() < deadline) {
     await sleep(POLL_MS)
     if (!signalGroup(leader, 0)) return
