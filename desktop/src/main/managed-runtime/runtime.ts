@@ -45,10 +45,13 @@ export const managedRuntime: ManagedRuntime = {
   close: closeRuntime,
 }
 
-export async function bootstrapManagedRuntime(): Promise<void> {
+/** Quit stops the provider check here, and its result then says nothing, so nothing is prepared from it. */
+export async function bootstrapManagedRuntime(isQuitting: () => boolean): Promise<void> {
   const generation = ++refreshGeneration
   const probe = await loadProviderProbe()
+  if (isQuitting()) return
   const snapshot = await publishProbe(probe, false, generation)
+  if (isQuitting()) return
   void prepareSpeech()
   if (probe.config && isManagedLocal(probe.config) && snapshot.operation !== 'ready') void prepare('repair', probe.config.model)
 }

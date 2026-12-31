@@ -86,6 +86,29 @@ func TestLoginShellLookupStopsWhatTheShellStarted(t *testing.T) {
 	}
 }
 
+// The helper leaves the group and keeps writing, so the wait gives up while output still arrives.
+// The race detector fails this test when the read does not share a lock with that output.
+func TestCancelReadsOutputWhileADetachedHelperWrites(t *testing.T) {
+	executable := writeAgentScript(t, `#!/bin/sh
+/usr/bin/perl -e 'use POSIX; $| = 1; if (fork) { exit } POSIX::setsid(); open(F, ">", "$ARGV[0].tmp"); print F $$; close F; rename("$ARGV[0].tmp", "$ARGV[0].pid"); $SIG{PIPE} = "IGNORE"; for (1..2000) { print "x"; select(undef, undef, undef, 0.005) }' "$0"
+exec sleep 60
+`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := make(chan string, 1)
+	go func() {
+		output, _ := newCLI(codexAgent{}, executable).probe(ctx, "--version")
+		ended <- output
+	}()
+	helperPID(t, executable)
+	cancel()
+	select {
+	case <-ended:
+	case <-time.After(2*agentKillGrace + time.Second):
+		t.Fatal("a helper outside the group held the canceled call")
+	}
+}
+
 func TestCanceledContextStartsNoAgent(t *testing.T) {
 	executable := writeAgentScript(t, "#!/bin/sh\ntouch \"$0.started\"\n")
 	ctx, cancel := context.WithCancel(context.Background())

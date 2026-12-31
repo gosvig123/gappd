@@ -115,7 +115,7 @@ func fromLoginShell(ctx context.Context, command string) string {
 	if err := startAndWait(ctx, cmd); err != nil {
 		return ""
 	}
-	path := strings.TrimSpace(output.data.String())
+	path := strings.TrimSpace(string(output.bytes()))
 	if !filepath.IsAbs(path) {
 		return ""
 	}

@@ -131,8 +131,8 @@ app.whenReady().then(async () => {
   initializeStartupSettings()
   createWindow(!startHidden)
   void meetingUpload().syncNew().catch((error) => { console.error('Saved Meeting sync could not start. Unlock this Mac; sync will retry automatically.'); reportFailure('cloud-sync.start', error) })
-  await bootstrapManagedRuntime()
-  // Quit stops the agent check in there; do not start background work after the shutdown stopped it.
+  await bootstrapManagedRuntime(() => shutdownStarted)
+  // Do not start background work after the shutdown stopped it.
   if (shutdownStarted) return
   startDrainCoordinator()
   // A finished record joins the cloud queue on its own; without consent it stays local.
@@ -171,13 +171,14 @@ function quitAfterShutdown(): void {
 async function shutdown(): Promise<void> {
   logMainProcessMemory('shutdown:start')
   beginRecordingShutdown()
+  // First, so commands with their own stop below also count as stopped by quit, not as failures.
+  stopAgentCommands()
   stopStaleRecordingRecovery()
   stopStorageCompaction()
   stopCalendarRefresh()
   stopAgendaAutoDraft()
   stopCalendarReminders()
   stopUsageReports()
-  stopAgentCommands()
   await stopDrainCoordinator()
   stopMeetingPresence()
   stopAutoUpdateChecks()
