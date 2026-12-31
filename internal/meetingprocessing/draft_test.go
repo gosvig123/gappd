@@ -75,7 +75,7 @@ func TestCheckedNotesReplaceARunningDraft(t *testing.T) {
 	if result.Completed != 1 || meeting.Summary == nil || *meeting.Summary != "## Checked" {
 		t.Fatalf("result = %#v, summary = %v", result, meeting.Summary)
 	}
-	if len(updates) != 2 || updates[0].Text != "## Draft" || !updates[1].Ended || updates[1].Text != "" {
+	if len(updates) != 3 || updates[0].Text != "" || updates[0].Ended || updates[1].Text != "## Draft" || !updates[2].Ended || updates[2].Text != "" {
 		t.Fatalf("updates = %#v", updates)
 	}
 	if atEnd != "## Checked" {
@@ -88,7 +88,7 @@ func TestFailedDraftIsRemovedAndNotesFinish(t *testing.T) {
 	if result.Completed != 1 || meeting.Summary == nil || *meeting.Summary != "## Checked" {
 		t.Fatalf("result = %#v, summary = %v", result, meeting.Summary)
 	}
-	if len(updates) < 2 || !updates[1].Ended {
+	if len(updates) < 3 || !updates[2].Ended {
 		t.Fatalf("updates = %#v", updates)
 	}
 }

@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -189,6 +191,50 @@ func TestCanceledDraftStopsTheAgent(t *testing.T) {
 	if err == nil || time.Since(started) > 10*time.Second {
 		t.Fatalf("err = %v after %s", err, time.Since(started))
 	}
+}
+
+// A helper can ignore SIGTERM, or leave the process group and keep the output open.
+func TestCanceledDraftStopsHelpersAndNeverWaitsForThem(t *testing.T) {
+	const events = "cat >/dev/null\necho '{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}'\necho '{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_delta\",\"delta\":\"hi\"}}'\nwait\n"
+	run := func(t *testing.T, helper string) int {
+		pidFile := filepath.Join(t.TempDir(), "pid")
+		executable := fakeAgent(t, helper+" &\nwhile [ ! -s '"+pidFile+"' ]; do sleep 0.01; done\n"+events)
+		script, err := os.ReadFile(executable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(executable, []byte(strings.ReplaceAll(string(script), "PIDFILE", pidFile)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		started := time.Now()
+		err = piAgent{}.streamText(ctx, newCLI(piAgent{}, executable), AgentSelection{}, CompletionRequest{}, func(string) { cancel() })
+		if err == nil || time.Since(started) > 10*time.Second {
+			t.Fatalf("err = %v after %s", err, time.Since(started))
+		}
+		data, err := os.ReadFile(pidFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+		return pid
+	}
+	t.Run("ignores SIGTERM", func(t *testing.T) {
+		pid := run(t, `/usr/bin/perl -e '$SIG{TERM}="IGNORE"; open(F,">PIDFILE"); print F $$; close F; sleep 60' >/dev/null 2>&1`)
+		for deadline := time.Now().Add(2 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the helper still runs")
+			}
+		}
+	})
+	t.Run("holds the output in its own session", func(t *testing.T) {
+		run(t, `/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); open(F,">PIDFILE"); print F $$; close F; sleep 60'`)
+	})
 }
 
 func TestDraftEffortPrefersLittleReasoning(t *testing.T) {

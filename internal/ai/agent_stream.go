@@ -26,10 +26,12 @@ var errStreamTooLong = errors.New("agent stream is too long")
 type agentStream struct {
 	cmd    *exec.Cmd
 	in     io.WriteCloser
+	pipe   io.Closer
 	out    *bufio.Reader
 	read   int
 	cancel context.CancelFunc
 	exited chan struct{}
+	killed chan struct{}
 	once   sync.Once
 	err    error
 }
@@ -37,7 +39,7 @@ type agentStream struct {
 // openStream starts the agent. A nil prompt keeps stdin open for the caller.
 func (c cli) openStream(ctx context.Context, dir string, args []string, prompt *string) (*agentStream, error) {
 	cmd := c.command(dir, args...)
-	stream := &agentStream{cmd: cmd, exited: make(chan struct{})}
+	stream := &agentStream{cmd: cmd, exited: make(chan struct{}), killed: make(chan struct{})}
 	if prompt != nil {
 		cmd.Stdin = strings.NewReader(*prompt)
 	} else {
@@ -51,7 +53,7 @@ func (c cli) openStream(ctx context.Context, dir string, args []string, prompt *
 	if err != nil {
 		return nil, fmt.Errorf("open %s output: %w", c.name, err)
 	}
-	stream.out = bufio.NewReader(out)
+	stream.pipe, stream.out = out, bufio.NewReader(out)
 	cmd.WaitDelay = agentKillGrace
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start %s: %w", c.name, err)
@@ -62,6 +64,7 @@ func (c cli) openStream(ctx context.Context, dir string, args []string, prompt *
 }
 
 func (s *agentStream) kill() {
+	defer close(s.killed)
 	select {
 	case <-s.exited:
 		return
@@ -73,8 +76,11 @@ func (s *agentStream) kill() {
 	select {
 	case <-s.exited:
 	case <-timer.C:
-		_ = processgroup.Signal(s.cmd, syscall.SIGKILL)
 	}
+	// Also after the agent itself exits: a helper it started can ignore SIGTERM, and one that left
+	// the group can hold the output open, which would block the reader.
+	_ = processgroup.Signal(s.cmd, syscall.SIGKILL)
+	_ = s.pipe.Close()
 }
 
 func (s *agentStream) readLine() ([]byte, error) {
@@ -105,6 +111,7 @@ func (s *agentStream) close() {
 	}
 	s.cancel()
 	_ = s.wait()
+	<-s.killed
 }
 
 // draftParser reads one agent's event lines and keeps the answer so far.

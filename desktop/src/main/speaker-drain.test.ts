@@ -199,12 +199,32 @@ test('sleep and quit stop agent notes and end their draft', { timeout: 2000 }, a
   assert.deepEqual(drafts.map(draft => [draft.meetingId, draft.ended]), [['m', false], ['m', true]])
   await settled()
   assert.equal(f.notes.length, 1)
+  const requeuedAt = new Date().toISOString()
   f.module.resumeDrains('sleep'); await settled()
   assert.equal(f.notes.length, 2)
+  // The canceled Meeting changed when it went back in the queue, so recognition passes it first.
+  assert.ok(f.notes[1].input.readyBefore! >= requeuedAt)
   f.notes[1].draft({ meetingId: 'm', text: '## Again', ended: false })
   await f.module.stopDrainCoordinator()
   assert.equal(f.notes[1].signal.aborted, true)
   assert.equal(drafts.at(-1)?.ended, true)
+})
+
+test('a replaced notes run changes neither the newer draft nor the checked notes', { timeout: 2000 }, async () => {
+  const f = drainFixture({ agent: true })
+  const drafts: Draft[] = []
+  f.module.onNotesDraftChanged((draft: Draft) => drafts.push(draft))
+  f.module.startDrainCoordinator(); await settled()
+  f.module.requestDrains(); await settled()
+  const [older, newer] = f.notes
+  const say = (run: typeof older, text: string, ended = false) => run.draft({ meetingId: 'm', text, ended })
+  say(older, ''); say(older, 'old')
+  // A speaker edit frees the Meeting, and the other run claims it before either writes again.
+  say(newer, ''); say(older, 'old again'); say(newer, 'new'); say(older, '', true); say(newer, 'newer')
+  say(newer, '', true); say(older, 'late')
+  older.finish(); await settled()
+  assert.deepEqual(drafts.map(draft => draft.ended ? 'end' : draft.text), ['old', 'end', 'new', 'newer', 'end'])
+  await f.module.stopDrainCoordinator()
 })
 
 test('automatic UI label exposes its correction path without embedding data', () => {

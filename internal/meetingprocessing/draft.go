@@ -7,7 +7,8 @@ import (
 	"github.com/gappd-dev/gappd/internal/ai"
 )
 
-// DraftUpdate is the text of one Meeting's draft notes so far, or its end.
+// DraftUpdate is the text of one Meeting's draft notes so far, or its end. The first update of a
+// draft has no text: it marks the claim, so a reader can tell a newer draft from a replaced one.
 // A draft is unchecked and only for the screen; nothing here saves it.
 type DraftUpdate struct {
 	MeetingID string
@@ -33,6 +34,7 @@ func (s Service) startDraft(ctx context.Context, meetingID, transcript string, o
 	if s.OnDraft == nil || !ok {
 		return draftRun{cancel: func() {}, end: func() {}}
 	}
+	s.OnDraft(DraftUpdate{MeetingID: meetingID})
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {

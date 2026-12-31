@@ -30,13 +30,15 @@ const DRAIN_RETRY_INTERVAL_MS = 60_000
 const SPEECH_RETRY_INTERVAL_MS = 5 * 60_000
 const TRANSCRIPTION_STALL_MS = 60 * 60_000
 export type DrainPauseReason = 'recording' | 'sleep'
-type Flight = { capability: DrainStep; controller: AbortController; done?: Promise<void>; drafts: Set<string> }
+type Flight = { capability: DrainStep; controller: AbortController; done?: Promise<void>; drafts: Set<string>; claimed: Set<string> }
 const pending = new Set<DrainStep>()
 const observers = new Set<() => void>()
 const factObservers = new Set<(at: number) => void>()
 const pauseCounts = new Map<DrainPauseReason, number>()
 let flight: Flight | null = null
 const notesFlights = new Set<Flight>()
+// The flight that claimed each Meeting last. A changed Meeting can be claimed again while its replaced run still writes.
+const draftOwners = new Map<string, Flight>()
 let recognizedAt = ''
 let recognizedDuringNotes = false
 const draftObservers = new Set<(draft: NotesDraft) => void>()
@@ -113,6 +115,8 @@ export async function pauseDrains(reason: DrainPauseReason): Promise<void> {
   for (const running of current) {
     if (!running) continue
     pending.add(running.capability)
+    // Canceled notes go back in the queue later than the last pass, and notes take only what a pass has seen.
+    if (notesFlights.has(running)) pending.add('speakers')
     running.controller.abort()
   }
   await Promise.all(current.map((running) => running?.done))
@@ -220,7 +224,7 @@ function startNextFlight(): void {
 
 function newFlight(capability: DrainStep): Flight {
   pending.delete(capability)
-  return { capability, controller: new AbortController(), drafts: new Set() }
+  return { capability, controller: new AbortController(), drafts: new Set(), claimed: new Set() }
 }
 
 /** Whether a step can start in the shared flight, where one step runs at a time. */
@@ -257,6 +261,7 @@ async function runDrain(current: Flight): Promise<void> {
       pending.add('speakers')
     }
     endDrafts(current)
+    if (!notesFlights.size) draftOwners.clear()
     startNextFlight()
   }
 }
@@ -309,12 +314,27 @@ async function drainCapability(current: Flight, capability: ManagedRuntimeCapabi
 }
 
 function publishDraft(current: Flight, draft: NotesDraft): void {
-  if (draft.ended) current.drafts.delete(draft.meetingId)
-  else current.drafts.add(draft.meetingId)
+  const { meetingId } = draft
+  if (!current.claimed.has(meetingId)) {
+    current.claimed.add(meetingId)
+    const replaced = draftOwners.get(meetingId)
+    if (replaced) endDraft(replaced, meetingId)
+    draftOwners.set(meetingId, current)
+  }
+  if (draftOwners.get(meetingId) !== current) return
+  // The first line of a draft only marks the claim.
+  if (!draft.ended && !draft.text) return
+  if (draft.ended) current.drafts.delete(meetingId)
+  else current.drafts.add(meetingId)
   for (const listener of draftObservers) listener(draft)
 }
 
 /** A canceled or crashed drain cannot report the end of its draft. */
 function endDrafts(current: Flight): void {
-  for (const meetingId of [...current.drafts]) publishDraft(current, { meetingId, text: '', ended: true })
+  for (const meetingId of [...current.drafts]) endDraft(current, meetingId)
+}
+
+function endDraft(current: Flight, meetingId: string): void {
+  if (!current.drafts.delete(meetingId)) return
+  for (const listener of draftObservers) listener({ meetingId, text: '', ended: true })
 }

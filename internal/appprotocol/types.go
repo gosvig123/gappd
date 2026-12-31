@@ -97,7 +97,7 @@ type NotesDraftEvent struct {
 }
 
 // NotesDraft is unchecked notes text for the screen only. Ended means the draft is over, because
-// the checked notes are saved or because it failed.
+// the checked notes are saved or because it failed. The first line of a draft has no text.
 type NotesDraft struct {
 	MeetingID string `json:"meetingId"`
 	Text      string `json:"text"`

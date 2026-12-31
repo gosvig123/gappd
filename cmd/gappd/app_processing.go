@@ -73,7 +73,7 @@ func appProcessingDrainCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&capability, "capability", "", "transcription, diarization, or summarization")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output JSON")
-	cmd.Flags().BoolVar(&drafts, "drafts", false, "Write draft notes as JSON lines before the result")
+	cmd.Flags().BoolVar(&drafts, "drafts", false, "Write draft notes as JSON lines before the result; does nothing unless an installed agent writes the notes")
 	cmd.Flags().StringVar(&readyBefore, "ready-before", "", "Skip Meetings whose processing changed after this RFC 3339 time")
 	_ = cmd.MarkFlagRequired("capability")
 	return cmd
@@ -91,6 +91,10 @@ func runProcessingDrain(options drainOptions) error {
 		return err
 	}
 	defer store.Close()
+	// Agent notes run outside the app's Local AI lease, so a switch to Local AI must not reach this drain.
+	if options.drafts && !config.IsAgentProvider(cfg.AI.Provider) {
+		return writeJSON(appprotocol.ProcessingDrainResponse{Capability: options.capability})
+	}
 	pipeline, err := processingPipeline(cfg, options.capability)
 	if err != nil {
 		return err
