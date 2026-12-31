@@ -1,5 +1,14 @@
 After a code change, run the relevant tests and build checks. Once validation passes, commit the completed changes and push to the current branch. Do not push if validation fails. Never force-push.
 
+## After a push to `main` or `beta`
+
+The task is not done when the push succeeds. Monitor the runs for your commit until they finish, then report the result:
+
+- `main` and `beta`: the `CI` run must pass.
+- `beta`: the `Desktop macOS Release` run must also pass, and `gh release view <tag>` must show a new prerelease with its files whose `targetCommitish` is your commit. A push to `main` publishes nothing; a stable release is a manual run (see [desktop release](docs/desktop-macos-release.md)).
+- If a run fails or is canceled, find the cause and solve it: rerun it when GitHub was at fault (for example, no macOS runner was free), otherwise fix the cause, validate, push, and monitor again. If a newer commit on the branch already released your change, confirm that release instead.
+- Ask the user only when the fix needs them: a secret or signing certificate, a stable release, or a change outside the task.
+
 ## Isolated desktop UI checks
 
 - Before any UI check, packaged probe, fixture session, or storage compaction test, read [desktop UI checks](docs/dev-ui-checks.md).
