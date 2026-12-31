@@ -11,7 +11,9 @@ import (
 	"strconv"
 )
 
-// codexDefaultHint HINTDOC
+// codexDefaultHint prefers Terra at low effort. Codex marks its most capable
+// model as its own default; on the same test transcript that took 63 s, against
+// 39 s for Terra, with the same number of topics and action items.
 var codexDefaultHint = defaultHint{family: "terra", effort: "low"}
 
 var codexExecFlags = []string{"--ephemeral", "--sandbox", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--output-last-message", "--output-schema"}

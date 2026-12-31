@@ -22,7 +22,7 @@ export function AgentModelPicker({ catalog, model, effort, savedModel, savedEffo
   const choices = agentModelChoices(catalog, savedModel)
   const shown = showAll ? choices : choices.filter((choice, index) => index < SHORT_LIST || choice.value === model)
   const efforts = agentEffortChoices(catalog, model, savedEffort)
-  const modelDefault = catalog.models.find((option) => option.id === model)?.defaultReasoningEffort
+  const selected = catalog.models.find((option) => option.id === model)
   return (
     <>
       <div className="notes-field">
@@ -47,13 +47,13 @@ export function AgentModelPicker({ catalog, model, effort, savedModel, savedEffo
           {choices.length > SHORT_LIST ? <button type="button" className="notes-link" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer' : `Show all ${choices.length} models`}</button> : null}
         </div>
       </div>
-      {model && efforts.length ? (
+      {selected && efforts.length ? (
         <div className="notes-field">
           <p className="notes-field-label" id="agent-effort-label">Reasoning effort</p>
           <div className="notes-effort" role="radiogroup" aria-labelledby="agent-effort-label" style={{ gridTemplateColumns: `repeat(${efforts.length}, minmax(0, 1fr))` }}>
             {efforts.map((value, index) => (
               <button key={value} type="button" role="radio" aria-checked={value === effort} disabled={disabled}
-                className={cx('notes-effort-step', value === effort && 'selected', value === modelDefault && 'model-default')}
+                className={cx('notes-effort-step', value === effort && 'selected', value === selected.defaultReasoningEffort && 'model-default')}
                 onClick={() => onEffortChange(value)}>
                 <span className="notes-effort-bars" aria-hidden="true">{efforts.map((step, bar) => <i key={step} className={cx(bar <= index && 'filled')} style={{ height: `${4 + bar * 2}px` }} />)}</span>
                 {value}
