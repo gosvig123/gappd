@@ -1,10 +1,10 @@
 import './notes-provider.css'
 
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Cloud, Download, Laptop, Lock, Send, SlidersHorizontal, UserRound, WifiOff } from 'lucide-react'
-import type { AgentId, AgentInstall, AgentModelCatalog, AIProviderStatus } from '../../../shared/ipc-contract'
+import type { AgentId, AgentInstall, AIProviderStatus } from '../../../shared/ipc-contract'
 import { AGENTS, agentInfo, type AgentInfo } from '../../../shared/agents'
-import { agentSelectionIsUnavailable, agentSelectionIsValid, defaultAgentSelection, defaultEffortForModel } from '../../../shared/agent-models'
+import { agentModelName, agentSelectionIsUnavailable, agentSelectionIsValid, defaultEffortForModel, defaultModelSummary } from '../../../shared/agent-models'
 import { MANAGED_LLAMACPP_MODEL_ARTIFACT } from '../../../shared/managed-local-ai'
 import { type AgentCatalogState, useAgentCatalog } from '../../hooks/use-agent-catalog'
 import { type AgentInstallsState, useAgentInstalls } from '../../hooks/use-agent-installs'
@@ -18,6 +18,8 @@ import { agentReadiness, changeAction, changeSummary, errorMessage, headerStatus
 type Props = { runtime: ManagedRuntimeSnapshot | null; onRepair: () => void }
 type Selection = { model: string; effort: string }
 
+/** An empty model follows the agent's default model over time. */
+const FOLLOW_DEFAULT: Selection = { model: '', effort: '' }
 
 /** Settings section that chooses where Meeting notes are made: Local AI on this Mac or an installed agent. */
 export function NotesProviderPanel({ runtime, onRepair }: Props) {
@@ -28,6 +30,8 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const details = useRef<HTMLDivElement>(null)
+  const focusSelected = useRef(false)
   const found = useAgentInstalls(true)
   const agent = choice === LOCAL ? null : choice
   const install = agent ? installFor(found.installs, agent) : null
@@ -39,25 +43,40 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
       .catch((cause) => setError(errorMessage(cause)))
       .finally(() => setLoading(false))
   }, [])
-  useDefaultAgentSelection(catalog.catalog, model, setModel, setEffort)
 
-  const saved = savedAgentSelection(status, choice, catalog.catalog)
+  // A notice's button goes away with its notice, so focus moves to the selected model after the save.
+  useEffect(() => {
+    if (busy || !focusSelected.current) return
+    focusSelected.current = false
+    details.current?.querySelector<HTMLButtonElement>('.notes-model.selected')?.focus()
+  }, [busy])
+
+  const saved = status?.provider === choice ? { model: status.agentModel, effort: status.agentReasoningEffort } : FOLLOW_DEFAULT
   const switching = status !== null && choice !== status.provider
   const modelChanged = agent !== null && status?.provider === agent && (model !== saved.model || effort !== saved.effort)
   const localNeedsSetup = status?.provider === LOCAL && choice === LOCAL && runtime?.operation === 'needs_setup'
   const agentUsable = Boolean(executable && install?.signedIn && agentSelectionIsValid(catalog.catalog, model, effort))
-  // Each agent has its own catalog, so a new choice starts from its saved or default selection.
+  // Each agent has its own catalog, so a new choice starts from its saved selection or the default.
   const choose = (next: Provider) => {
     setChoice(next); setError(null)
     const keep = next !== LOCAL && next === status?.provider
     setModel(keep ? status.agentModel : ''); setEffort(keep ? status.agentReasoningEffort : '')
   }
-  const save = async () => {
+  const save = async (selection: Selection = { model, effort }) => {
     setBusy(true); setError(null)
     // biome-ignore lint/correctness/useHookAtTopLevel: useLocal is an IPC call, not a React hook.
-    try { setStatus(agent ? await window.gappd.aiProvider.configureAgent({ agent, executable, model, reasoningEffort: effort }) : await window.gappd.aiProvider.useLocal()) }
+    try { setStatus(agent ? await window.gappd.aiProvider.configureAgent({ agent, executable, model: selection.model, reasoningEffort: selection.effort }) : await window.gappd.aiProvider.useLocal()) }
     catch (cause) { setError(errorMessage(cause)) }
     finally { setBusy(false) }
+  }
+  const followDefault = () => {
+    setModel(''); setEffort('')
+    focusSelected.current = true
+    void save(FOLLOW_DEFAULT)
+  }
+  const switchInstall = () => {
+    focusSelected.current = true
+    void save()
   }
   const cancel = () => {
     if (status) choose(status.provider)
@@ -98,10 +117,10 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
       {found.checking && !found.installs ? <p className="notes-footnote">Looking for {nameList(AGENTS)} on this Mac…</p> : null}
       {missing.length && !found.checking ? <p className="notes-footnote">Gappd also works with {nameList(missing)}. Install one and Gappd finds it here. <button type="button" className="notes-link" onClick={found.recheck}>Check again</button></p> : null}
       {agent
-        ? <AgentDetails info={agentInfo(agent)} found={found} install={install} catalog={catalog} status={status} model={model} effort={effort} saved={saved} disabled={busy}
-            onModelChange={(value) => { setModel(value); setEffort(defaultEffortForModel(catalog.catalog, value)) }} onEffortChange={setEffort} />
+        ? <AgentDetails rootRef={details} info={agentInfo(agent)} found={found} install={install} catalog={catalog} status={status} model={model} effort={effort} saved={saved} disabled={busy}
+            onModelChange={(value) => { setModel(value); setEffort(defaultEffortForModel(catalog.catalog, value)) }} onEffortChange={setEffort} onFollowDefault={followDefault} onUseInstall={switchInstall} />
         : <LocalDetails runtime={runtime} inUse={status?.provider === LOCAL} onRepair={onRepair} />}
-      {error ? <div className="status-note danger">{error}</div> : null}
+      {error ? <div className="status-note danger" role="alert">{error}</div> : null}
       {pending ? (
         <div className="notes-change-bar">
           <ArrowLeftRight aria-hidden="true" />
@@ -167,44 +186,37 @@ function LocalDetails({ runtime, inUse, onRepair }: { runtime: ManagedRuntimeSna
 }
 
 type AgentDetailsProps = {
+  rootRef: RefObject<HTMLDivElement | null>
   info: AgentInfo; found: AgentInstallsState; install: AgentInstall | null; catalog: AgentCatalogState; status: AIProviderStatus | null
   model: string; effort: string; saved: Selection; disabled: boolean
-  onModelChange: (model: string) => void; onEffortChange: (effort: string) => void
+  onModelChange: (model: string) => void; onEffortChange: (effort: string) => void; onFollowDefault: () => void; onUseInstall: () => void
 }
 
-function AgentDetails({ info, found, install, catalog, status, model, effort, saved, disabled, onModelChange, onEffortChange }: AgentDetailsProps) {
+function AgentDetails({ rootRef, info, found, install, catalog, status, model, effort, saved, disabled, onModelChange, onEffortChange, onFollowDefault, onUseInstall }: AgentDetailsProps) {
   if (found.checking || !found.installs) return <div className="status-note">Looking for {info.name} on this Mac…</div>
-  if (!install?.executable) return <Problem text={`${info.name} is not on this Mac. ${info.install}, and Gappd finds it here.`} onRecheck={found.recheck} />
-  if (!install.signedIn) return <Problem text={`${info.name} is not signed in. ${info.signIn}, then come back.`} onRecheck={found.recheck} />
+  if (!install?.executable) return <Problem text={`${info.name} is not on this Mac. ${info.install}, and Gappd finds it here.`} action="Check again" onAction={found.recheck} />
+  if (!install.signedIn) return <Problem text={`${info.name} is not signed in. ${info.signIn}, then come back.`} action="Check again" onAction={found.recheck} />
   if (catalog.loading) return <div className="status-note">Loading {info.name} models…</div>
-  if (catalog.error || !catalog.catalog) return <Problem text={catalog.error || `Could not read the installed ${info.name} model catalog.`} onRecheck={catalog.refresh} />
-  const unavailable = status?.provider === info.id && !status.available ? status.error || `${info.name} is unavailable.` : null
+  if (catalog.error || !catalog.catalog) return <Problem text={catalog.error || `Could not read the installed ${info.name} model catalog.`} action="Check again" onAction={catalog.refresh} />
+  const missing = agentSelectionIsUnavailable(catalog.catalog, model)
+  // Notes can still run on an older install, while this list comes from the newest one.
+  const older = status?.provider === info.id && status.available && status.agentExecutable !== install.executable && model === saved.model ? status.agentExecutable : null
+  const retired = missing && !older
+  const unavailable = !retired && status?.provider === info.id && !status.available ? status.error || `${info.name} is unavailable.` : null
   return (
-    <div className="notes-details">
+    <div className="notes-details" ref={rootRef}>
+      {older ? <Problem tone="info" text={`Notes run on the ${info.name} at ${older}. This list is from a newer one (${install.version}).${missing ? ` It does not offer ${model}. Choose another model to switch to it.` : ''}`} action={missing ? undefined : 'Use the newer one'} disabled={disabled} onAction={onUseInstall} /> : null}
       {unavailable ? <div className="status-note danger">{unavailable}</div> : null}
-      {agentSelectionIsUnavailable(catalog.catalog, model) ? <div className="status-note danger">The saved model {model} is not in the installed {info.name} model catalog. Choose an available model.</div> : null}
+      {retired ? <Problem text={`${info.name} on this Mac does not offer your saved model ${model}, so notes are waiting. Use the default (now ${defaultModelSummary(catalog.catalog)}) or choose another model.`} action="Use the default" disabled={disabled} onAction={onFollowDefault} /> : null}
       <AgentModelPicker catalog={catalog.catalog} model={model} effort={effort} savedModel={saved.model} savedEffort={saved.effort} disabled={disabled} onModelChange={onModelChange} onEffortChange={onEffortChange} />
+      {model && agentModelName(catalog.catalog, model) !== agentModelName(catalog.catalog, catalog.catalog.defaultModel) ? <p className="notes-footnote">Default is picked for speed. Some other models can take several minutes longer per meeting.</p> : null}
       <p className="notes-footnote">Applies to every Gappd AI task that uses {info.name}. <button type="button" className="notes-link" onClick={catalog.refresh}>Refresh models</button></p>
     </div>
   )
 }
 
-function Problem({ text, onRecheck }: { text: string; onRecheck: () => void }) {
-  return <div className="notes-problem"><AlertCircleIcon aria-hidden="true" /><span>{text}</span><Button className="compact-action" onClick={onRecheck}>Check again</Button></div>
-}
+type ProblemProps = { text: string; tone?: 'danger' | 'info'; action?: string; disabled?: boolean; onAction: () => void }
 
-/** An unconfigured agent selects the validated catalog default once the catalog loads. */
-function useDefaultAgentSelection(catalog: AgentModelCatalog | null, model: string, setModel: (value: string) => void, setEffort: (value: string) => void) {
-  useEffect(() => {
-    if (!catalog || model) return
-    const selection = defaultAgentSelection(catalog)
-    setModel(selection.model)
-    setEffort(selection.effort)
-  }, [catalog, model, setModel, setEffort])
-}
-
-/** An empty saved model means the catalog default, so compare against that default. */
-function savedAgentSelection(status: AIProviderStatus | null, choice: Provider, catalog: AgentModelCatalog | null): Selection {
-  if (status?.provider === choice && status.agentModel) return { model: status.agentModel, effort: status.agentReasoningEffort }
-  return defaultAgentSelection(catalog)
+function Problem({ text, tone = 'danger', action, disabled = false, onAction }: ProblemProps) {
+  return <div className={cx('notes-problem', tone)}><AlertCircleIcon aria-hidden="true" /><span>{text}</span>{action ? <Button className="compact-action" disabled={disabled} onClick={onAction}>{action}</Button> : null}</div>
 }

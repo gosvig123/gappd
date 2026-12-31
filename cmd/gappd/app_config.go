@@ -68,7 +68,13 @@ func aiStatusFor(cfg config.Config) appprotocol.AIStatusResponse {
 	if err := ai.ValidateAgentExecutable(cfg.AI.Provider, cfg.AI.AgentExecutable); err != nil {
 		return unavailableAIStatus(status, err)
 	}
-	provider, err := newAgentProvider(cfg.AI)
+	catalog, err := installedAgentCatalog(cfg.AI)
+	if err != nil {
+		return unavailableAIStatus(status, err)
+	}
+	// The app sees "follows the default" here, also for an old config that saved its name.
+	status.AI.AgentModel, status.AI.AgentReasoningEffort = ai.SavedAgentChoice(cfg.AI, catalog)
+	provider, err := agentProviderFrom(cfg.AI, catalog)
 	if err != nil {
 		return unavailableAIStatus(status, err)
 	}
@@ -126,6 +132,9 @@ func appConfigAgentModelsCmd() *cobra.Command {
 			if err != nil {
 				name := ai.AgentName(agent)
 				return fmt.Errorf("read installed %s model catalog: %w; update %s or open Settings", name, err, name)
+			}
+			if cfg.AI.Provider == agent {
+				catalog = catalog.WithSavedModel(cfg.AI.AgentModel)
 			}
 			return writeJSON(agentModelsFor(catalog))
 		},
@@ -192,7 +201,7 @@ func appConfigUseAgentCmd() *cobra.Command {
 			if !config.IsAgentProvider(agent) {
 				return fmt.Errorf("unsupported agent %q (supported: %s)", agent, strings.Join(config.AgentProviders, ", "))
 			}
-			settings := config.AI{Provider: agent, AgentExecutable: strings.TrimSpace(executable), AgentModel: model, AgentReasoningEffort: reasoningEffort}
+			settings := config.AI{Provider: agent, AgentExecutable: strings.TrimSpace(executable), AgentModel: model, AgentReasoningEffort: reasoningEffort, AgentModelChosen: true}
 			provider, err := newAgentProvider(settings)
 			if err != nil {
 				return err
@@ -200,7 +209,13 @@ func appConfigUseAgentCmd() *cobra.Command {
 			if err := provider.Available(); err != nil {
 				return fmt.Errorf("preflight %s: %w", ai.AgentName(agent), err)
 			}
-			applyAgent(&cfg, agent, executable, provider.Selection())
+			// An unset model stays unset, so the default follows the catalog over time.
+			choice := ai.AgentSelection{}
+			if strings.TrimSpace(model) != "" {
+				choice = provider.Selection()
+			}
+			forgetRetiredDefault(&cfg)
+			applyAgent(&cfg, agent, executable, choice)
 			if err := config.Save(cfg); err != nil {
 				return fmt.Errorf("save config: %w", err)
 			}
@@ -209,14 +224,30 @@ func appConfigUseAgentCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&agent, "agent", "", "Agent provider: "+strings.Join(config.AgentProviders, ", "))
 	cmd.Flags().StringVar(&executable, "executable", "", "Absolute agent executable path")
-	cmd.Flags().StringVar(&model, "model", "", "Model from the agent's installed catalog")
+	cmd.Flags().StringVar(&model, "model", "", "Model from the agent's installed catalog; empty follows the default")
 	cmd.Flags().StringVar(&reasoningEffort, "reasoning-effort", "", "Reasoning effort supported by that model")
 	_ = cmd.MarkFlagRequired("agent")
 	_ = cmd.MarkFlagRequired("executable")
 	return cmd
 }
 
+// forgetRetiredDefault clears a former default that Settings already shows as
+// Default, so picking that same model from another install is a new choice.
+func forgetRetiredDefault(cfg *config.Config) {
+	if cfg.AI.AgentModelChosen || !ai.IsFormerDefault(cfg.AI.Provider, cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort) {
+		return
+	}
+	if catalog, err := installedAgentCatalog(cfg.AI); err == nil {
+		cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort = ai.SavedAgentChoice(cfg.AI, catalog)
+	}
+}
+
 func applyAgent(cfg *config.Config, agent, executable string, selection ai.AgentSelection) {
+	// Saving the same model again, for example to switch installs, is not a new choice.
+	same := cfg.AI.Provider == agent && cfg.AI.AgentModel == selection.Model && cfg.AI.AgentReasoningEffort == selection.Effort
+	if !same {
+		cfg.AI.AgentModelChosen = ai.IsFormerDefault(agent, selection.Model, selection.Effort)
+	}
 	cfg.AI.Provider = agent
 	cfg.AI.AgentExecutable = strings.TrimSpace(executable)
 	cfg.AI.AgentModel = selection.Model

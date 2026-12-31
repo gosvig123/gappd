@@ -74,12 +74,10 @@ func (piAgent) catalog(_ context.Context, c cli) (AgentCatalog, error) {
 	for index := range models {
 		models[index].DefaultReasoningEffort = piDefaultEffort(models[index].ReasoningEfforts, defaults.ThinkingLevel)
 	}
-	selected := findAgentModel(models, defaults.Provider+"/"+defaults.Model)
-	if selected == nil {
-		selected = &models[0]
+	if selected := findAgentModel(models, defaults.Provider+"/"+defaults.Model); selected != nil {
+		selected.IsDefault = true
 	}
-	selected.IsDefault = true
-	return AgentCatalog{Models: models, DefaultModel: selected.ID, DefaultReasoningEffort: selected.DefaultReasoningEffort}, nil
+	return newAgentCatalog(models, defaultHint{}), nil
 }
 
 // parsePiModels reads the `pi --list-models` table. Only rows after the

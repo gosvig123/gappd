@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gappd-dev/gappd/internal/ai"
@@ -37,13 +38,83 @@ func TestUseCodexCommandPreflightsAndSaves(t *testing.T) {
 	t.Setenv("HOME", home)
 	executable := fakeCodexCommand(t)
 	cmd := appConfigUseAgentCmd()
-	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", executable, "--model", "gpt-5.6-terra", "--reasoning-effort", "medium"})
+	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", executable, "--model", "fake-1-alder", "--reasoning-effort", "medium"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.Load()
-	if err != nil || cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "gpt-5.6-terra" || cfg.AI.AgentReasoningEffort != "medium" {
+	if err != nil || cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "fake-1-alder" || cfg.AI.AgentReasoningEffort != "medium" {
 		t.Fatalf("Load() = %+v, %v", cfg.AI, err)
+	}
+}
+
+func TestUseCodexCommandSavesTheDefaultAsUnset(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cmd := appConfigUseAgentCmd()
+	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", fakeCodexCommand(t)})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load()
+	if err != nil || cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "" || cfg.AI.AgentReasoningEffort != "" {
+		t.Fatalf("Load() = %+v, %v", cfg.AI, err)
+	}
+}
+
+func TestUseCodexCommandRefusesAPickedFormerDefaultThatIsGone(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cmd := appConfigUseAgentCmd()
+	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", fakeCodexCommand(t), "--model", "gpt-5.6-terra", "--reasoning-effort", "medium"})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "does not offer") {
+		t.Fatalf("Execute() = %v, want the picked model refused, not replaced", err)
+	}
+}
+
+func TestSwitchingInstallsKeepsAnAcceptedFormerDefaultUnmarked(t *testing.T) {
+	former := ai.AgentSelection{Model: "gpt-5.6-terra", Effort: "medium"}
+	cfg := config.Config{AI: config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/old/codex", AgentModel: former.Model, AgentReasoningEffort: former.Effort}}
+	applyAgent(&cfg, config.ProviderCodexExec, "/new/codex", former)
+	if cfg.AI.AgentModelChosen || cfg.AI.AgentExecutable != "/new/codex" {
+		t.Fatalf("AI config = %+v, want a new install and no new choice", cfg.AI)
+	}
+}
+
+func TestPickingAFormerDefaultFromAnotherInstallIsAChoice(t *testing.T) {
+	for name, test := range map[string]struct {
+		savedInstallListsIt bool
+		wantChosen          bool
+	}{
+		"Settings showed Default":   {savedInstallListsIt: false, wantChosen: true},
+		"Settings showed the model": {savedInstallListsIt: true, wantChosen: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			withoutIt, withIt := fakeCodexCommand(t), fakeCodexCommand(t)
+			script := strings.ReplaceAll(fakeCodexCommandScript, "fake-1-alder", "gpt-5.6-terra")
+			if err := os.WriteFile(withIt, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.AI.Provider, cfg.AI.AgentExecutable = config.ProviderCodexExec, withoutIt
+			if test.savedInstallListsIt {
+				cfg.AI.AgentExecutable = withIt
+			}
+			cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort = "gpt-5.6-terra", "medium"
+			if err := config.Save(cfg); err != nil {
+				t.Fatal(err)
+			}
+			cmd := appConfigUseAgentCmd()
+			cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", withIt, "--model", "gpt-5.6-terra", "--reasoning-effort", "medium"})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if cfg, err = config.Load(); err != nil || cfg.AI.AgentModel != "gpt-5.6-terra" || cfg.AI.AgentModelChosen != test.wantChosen {
+				t.Fatalf("AI config = %+v, %v; want chosen = %v", cfg.AI, err, test.wantChosen)
+			}
+		})
 	}
 }
 
@@ -53,8 +124,8 @@ func TestApplyCodexPreservesLocalSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyAgent(&cfg, config.ProviderCodexExec, "/opt/codex", ai.AgentSelection{Model: "gpt-5", Effort: "medium"})
-	if cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "gpt-5" {
+	applyAgent(&cfg, config.ProviderCodexExec, "/opt/codex", ai.AgentSelection{Model: "fake-1-alder", Effort: "medium"})
+	if cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "fake-1-alder" {
 		t.Fatalf("AI config = %+v", cfg.AI)
 	}
 	if cfg.AI.Model != config.DefaultLlamaCppModel || cfg.AI.Endpoint != config.DefaultLlamaCppEndpoint {

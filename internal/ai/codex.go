@@ -11,13 +11,10 @@ import (
 	"strconv"
 )
 
-// DefaultCodexModel and DefaultCodexReasoningEffort are the app defaults for
-// Installed Codex. They stay valid only when the installed Codex model catalog
-// still advertises the pair; discovery failures never fall back to another model.
-const (
-	DefaultCodexModel           = "gpt-5.6-terra"
-	DefaultCodexReasoningEffort = "medium"
-)
+// codexDefaultHint prefers Terra at low effort. Codex marks its most capable
+// model as its own default; on the same test transcript that took 63 s, against
+// 39 s for Terra, with the same number of topics and action items.
+var codexDefaultHint = defaultHint{family: "terra", effort: "low"}
 
 var codexExecFlags = []string{"--ephemeral", "--sandbox", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--output-last-message", "--output-schema"}
 
@@ -78,7 +75,7 @@ func (codexAgent) catalog(ctx context.Context, c cli) (AgentCatalog, error) {
 	if err != nil {
 		return AgentCatalog{}, err
 	}
-	return AgentCatalog{Models: models, DefaultModel: DefaultCodexModel, DefaultReasoningEffort: DefaultCodexReasoningEffort}, nil
+	return newAgentCatalog(models, codexDefaultHint), nil
 }
 
 func (codexAgent) complete(ctx context.Context, c cli, selection AgentSelection, req CompletionRequest, schema json.RawMessage) ([]byte, error) {

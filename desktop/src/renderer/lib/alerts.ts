@@ -41,6 +41,7 @@ function runtimeAlerts(view: AppView): AlertItem[] {
   const runtime = view.runtime
   if (!runtime || localAiNeedsFirstSetup(runtime)) return []
   if (runtimeErrorView(runtime)) return [{ id: 'runtime-error', kind: 'attention', title: 'Local AI needs repair', detail: runtime.message, actionLabel: view.runtimeBusy ? 'Repairing…' : 'Repair local AI', run: view.actions.repairRuntime }]
+  if (runtime.capabilities.summarization.readiness === 'unavailable') return [{ id: 'notes-unavailable', kind: 'attention', title: 'Notes are waiting', detail: runtime.message, actionLabel: 'Open notes settings', run: () => view.actions.openSettings('Meeting processing') }]
   if (runtime.operation !== 'ready') return [{ id: 'runtime-busy', kind: 'info', title: runtimeOperationLabel(runtime.operation), detail: runtime.message }]
   return []
 }

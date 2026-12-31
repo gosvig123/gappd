@@ -29,14 +29,14 @@ func TestCodexExecSeparatesInstructionsAndUserPrompt(t *testing.T) {
 
 func TestCodexExecUsesRestrictedConfigAndSchema(t *testing.T) {
 	executable := fakeCodex(t)
-	provider := newCodex(t, executable, "gpt-5", "medium")
+	provider := newCodex(t, executable, "fake-1-alder", "medium")
 	schema := json.RawMessage(`{"type":"object"}`)
 	result, err := provider.CompleteJSON(context.Background(), CompletionRequest{User: "json", JSONSchema: schema})
 	if err != nil || string(result) != `{"ok":true}` {
 		t.Fatalf("CompleteJSON() = %s, %v", result, err)
 	}
 	args, _ := os.ReadFile(executable + ".args")
-	required := []string{"--config model_instructions_file=", "--config features.shell_tool=false", `--config web_search="disabled"`, `--config model_reasoning_effort="medium"`, "--output-schema", "--model gpt-5", "--sandbox read-only", "--ignore-user-config", "--ignore-rules", " -"}
+	required := []string{"--config model_instructions_file=", "--config features.shell_tool=false", `--config web_search="disabled"`, `--config model_reasoning_effort="medium"`, "--output-schema", "--model fake-1-alder", "--sandbox read-only", "--ignore-user-config", "--ignore-rules", " -"}
 	for _, value := range required {
 		if !strings.Contains(string(args), value) {
 			t.Errorf("args missing %q: %s", value, args)

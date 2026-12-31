@@ -33,7 +33,7 @@ func TestAgentChunkCharsFollowTheModelContext(t *testing.T) {
 
 func TestPipelineSizesChunksToTheProvider(t *testing.T) {
 	_, local := newFakePipeline()
-	agent, err := NewAgentProvider("pi_agent", "/bin/pi", AgentSelection{Model: "openai-codex/gpt-5.5", ContextTokens: 64_000})
+	agent, err := NewAgentProvider("pi_agent", "/bin/pi", AgentSelection{Model: "openai-codex/fake-1-birch", ContextTokens: 64_000})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,8 +20,9 @@ export function agentEffortChoices(catalog: AgentModelCatalog | null, model: str
   return supported
 }
 
-/** A model without effort levels is valid only with no effort. */
+/** An empty model follows the default. A model without effort levels is valid only with no effort. */
 export function agentSelectionIsValid(catalog: AgentModelCatalog | null, model: string, effort: string): boolean {
+  if (!model) return Boolean(agentModel(catalog, catalog?.defaultModel ?? ''))
   const selected = agentModel(catalog, model)
   if (!selected) return false
   return selected.reasoningEfforts.length ? selected.reasoningEfforts.includes(effort) : effort === ''
@@ -31,9 +32,9 @@ export function agentSelectionIsUnavailable(catalog: AgentModelCatalog | null, m
   return Boolean(model && !agentModel(catalog, model))
 }
 
-/** The default selection used when nothing explicit was saved. */
-export function defaultAgentSelection(catalog: AgentModelCatalog | null): { model: string; effort: string } {
-  return { model: catalog?.defaultModel ?? '', effort: catalog?.defaultReasoningEffort ?? '' }
+/** What the default runs today, such as "Sonnet, medium". The default itself is saved as an empty model. */
+export function defaultModelSummary(catalog: AgentModelCatalog): string {
+  return [agentModelName(catalog, catalog.defaultModel), catalog.defaultReasoningEffort].filter(Boolean).join(', ')
 }
 
 /** Catalog default effort for one model, used when the model changes. */

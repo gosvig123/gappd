@@ -64,7 +64,6 @@
 .notes-card-status .status-pill.error { color: color-mix(in srgb, var(--color-danger) 60%, var(--color-text)); }
 .notes-card-status code { overflow: hidden; color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--font-size-small); text-overflow: ellipsis; white-space: nowrap; }
 .status-pill.neutral { border-color: var(--color-border); color: var(--color-text-soft); }
-.status-pill.notes-accent-pill { border-color: var(--color-accent-border); background: var(--color-accent-tint); color: var(--color-accent); }
 
 .notes-details { display: grid; gap: var(--space-7); padding: var(--space-7); border-radius: var(--radius-xl); background: var(--color-surface-soft); }
 .notes-field { display: grid; gap: var(--space-4); }
@@ -88,6 +87,8 @@
 .notes-model:hover:not(:disabled) { border-color: var(--color-accent-border); }
 .notes-model.selected { border-color: var(--color-accent); background: var(--color-accent-tint); }
 .notes-model.unavailable strong { text-decoration: line-through; }
+.notes-model-name { min-inline-size: 0; overflow-wrap: anywhere; }
+.notes-model-name > span { color: var(--color-text-muted); font-size: var(--font-size-small); }
 .notes-model-name code { color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--font-size-small); }
 
 .notes-effort { display: grid; gap: var(--space-2); }
@@ -128,6 +129,9 @@
   background: var(--color-danger-bg);
   font-size: var(--font-size-md);
 }
+.notes-problem > span { overflow-wrap: anywhere; }
+.notes-problem.info { border-color: var(--color-accent-border); background: var(--color-accent-tint); }
+.notes-problem.info > svg { color: inherit; }
 .notes-problem > svg { inline-size: 1.1rem; block-size: 1.1rem; color: var(--color-danger); }
 
 .notes-change-bar {
@@ -145,6 +149,7 @@
 .notes-change-bar > svg { inline-size: 1.1rem; block-size: 1.1rem; color: var(--color-accent); }
 
 @container settings-dialog (max-width: 40rem) {
-  .notes-change-bar { grid-template-columns: 1.1rem minmax(0, 1fr); }
-  .notes-change-bar .ui-button { grid-column: 2; justify-self: start; }
+  .notes-problem, .notes-change-bar { grid-auto-flow: row; grid-template-columns: 1.1rem minmax(0, 1fr); }
+  .notes-model .status-pill { grid-column: 2; justify-self: start; }
+  .notes-problem .ui-button, .notes-change-bar .ui-button { grid-column: 2; justify-self: start; }
 }

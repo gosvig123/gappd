@@ -9,21 +9,9 @@ import (
 	"strings"
 )
 
-// DefaultClaudeModel and DefaultClaudeReasoningEffort are the app defaults for
-// Claude Code. Model aliases always run the newest model of that family.
-const (
-	DefaultClaudeModel           = "sonnet"
-	DefaultClaudeReasoningEffort = "medium"
-)
-
-// claudeModels are the model aliases Claude Code accepts. Claude Code has no
-// model list command; its --help names the effort levels.
-var claudeModels = []AgentModel{
-	{ID: "sonnet", DisplayName: "Sonnet (latest)"},
-	{ID: "opus", DisplayName: "Opus (latest)"},
-	{ID: "fable", DisplayName: "Fable (latest)"},
-	{ID: "haiku", DisplayName: "Haiku (latest)"},
-}
+// claudeDefaultHint prefers Sonnet: Claude Code's own default is its most
+// capable everyday model, which costs more and is slower for notes.
+var claudeDefaultHint = defaultHint{family: "sonnet", effort: "medium"}
 
 var (
 	claudeEffortPattern = regexp.MustCompile(`--effort <level>\s+Effort level[^(]*\(([a-z, ]+)\)`)
@@ -70,37 +58,17 @@ func (claudeCodeAgent) checkSignIn(c cli) error {
 	return nil
 }
 
-func (claudeCodeAgent) catalog(_ context.Context, c cli) (AgentCatalog, error) {
-	help, err := c.probe("--help")
+func (claudeCodeAgent) catalog(ctx context.Context, c cli) (AgentCatalog, error) {
+	models, err := listClaudeModels(ctx, c)
+	if ctx.Err() != nil {
+		return AgentCatalog{}, ctx.Err()
+	}
 	if err != nil {
-		return AgentCatalog{}, fmt.Errorf("inspect Claude Code capabilities: %w", err)
-	}
-	efforts := claudeEfforts(help)
-	if len(efforts) == 0 {
-		return AgentCatalog{}, fmt.Errorf("Claude Code executable lacks the --effort capability; current Claude Code CLI/update required")
-	}
-	models := make([]AgentModel, len(claudeModels))
-	for index, model := range claudeModels {
-		model.ReasoningEfforts = efforts
-		model.DefaultReasoningEffort = DefaultClaudeReasoningEffort
-		model.IsDefault = model.ID == DefaultClaudeModel
-		models[index] = model
-	}
-	return AgentCatalog{Models: models, DefaultModel: DefaultClaudeModel, DefaultReasoningEffort: DefaultClaudeReasoningEffort}, nil
-}
-
-func claudeEfforts(help string) []string {
-	match := claudeEffortPattern.FindStringSubmatch(help)
-	if match == nil {
-		return nil
-	}
-	var efforts []string
-	for _, effort := range strings.Split(match[1], ",") {
-		if effort = strings.TrimSpace(effort); effort != "" {
-			efforts = append(efforts, effort)
+		if models, err = claudeAliasModels(c); err != nil {
+			return AgentCatalog{}, err
 		}
 	}
-	return efforts
+	return newAgentCatalog(models, claudeDefaultHint), nil
 }
 
 func (claudeCodeAgent) complete(ctx context.Context, c cli, selection AgentSelection, req CompletionRequest, schema json.RawMessage) ([]byte, error) {

@@ -13,22 +13,34 @@ import (
 )
 
 func TestNewAIProviderBuildsCodexExec(t *testing.T) {
-	stubCodexCatalog(t, "gpt-5.6-terra", "gpt-5.6-terra", "medium", "medium", "high")
+	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "medium", "high")
 	provider, err := newAIProvider(config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
 	if err != nil || provider == nil {
 		t.Fatalf("newAIProvider() = %T, %v", provider, err)
 	}
 	selection := provider.(*ai.AgentProvider).Selection()
-	if selection != (ai.AgentSelection{Model: "gpt-5.6-terra", Effort: "medium"}) {
+	if selection != (ai.AgentSelection{Model: "fake-1-alder", Effort: "medium"}) {
+		t.Fatalf("selection = %+v", selection)
+	}
+}
+
+func TestDefaultModelKeepsItsQuickDraftEffort(t *testing.T) {
+	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "low", "medium")
+	provider, err := newAIProvider(config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := provider.(*ai.AgentProvider).Selection()
+	if selection != (ai.AgentSelection{Model: "fake-1-alder", Effort: "medium", DraftEffort: "low"}) {
 		t.Fatalf("selection = %+v", selection)
 	}
 }
 
 func TestNewAIProviderRejectsUnavailableSavedModel(t *testing.T) {
-	stubCodexCatalog(t, "gpt-5.6-terra", "gpt-5.6-terra", "medium", "medium")
-	settings := config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex", AgentModel: "gpt-retired"}
+	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "medium")
+	settings := config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex", AgentModel: "fake-0-retired"}
 	provider, err := newAIProvider(settings)
-	if provider != nil || err == nil || !strings.Contains(err.Error(), "not in the installed Codex model catalog") {
+	if provider != nil || err == nil || !strings.Contains(err.Error(), "does not offer your saved model") {
 		t.Fatalf("newAIProvider() = %v, %v", provider, err)
 	}
 }
@@ -51,7 +63,7 @@ func stubCodexCatalogModels(t *testing.T, models []ai.AgentModel) {
 	t.Helper()
 	previous := agentCatalog
 	agentCatalog = func(string, string) (ai.AgentCatalog, error) {
-		return ai.AgentCatalog{Models: models, DefaultModel: ai.DefaultCodexModel, DefaultReasoningEffort: ai.DefaultCodexReasoningEffort}, nil
+		return ai.AgentCatalog{Models: models, DefaultModel: models[0].ID, DefaultReasoningEffort: models[0].DefaultReasoningEffort}, nil
 	}
 	t.Cleanup(func() { agentCatalog = previous })
 }
@@ -72,7 +84,7 @@ func TestProcessingPipelineSkipsAIForLocalCapabilities(t *testing.T) {
 }
 
 func TestProcessingPipelinePreflightsCodex(t *testing.T) {
-	stubCodexCatalog(t, "gpt-5.6-terra", "GPT-5.6-Terra", "medium", "low", "medium", "high")
+	stubCodexCatalog(t, "fake-1-alder", "Fake-1-Alder", "medium", "low", "medium", "high")
 	executable := filepath.Join(t.TempDir(), "codex")
 	if err := os.WriteFile(executable, []byte("#!/bin/sh\necho moved-or-logged-out >&2\nexit 9\n"), 0o700); err != nil {
 		t.Fatal(err)

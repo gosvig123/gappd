@@ -4,7 +4,7 @@ import type { ManagedRuntimeSnapshot } from './managed-runtime-contract'
 // @ts-ignore Node type stripping requires explicit TypeScript extension.
 import { agentInfo, type AgentInfo } from '../../../shared/agents.ts'
 // @ts-ignore Node type stripping requires explicit TypeScript extension.
-import { agentModelName } from '../../../shared/agent-models.ts'
+import { agentModelName, defaultModelSummary } from '../../../shared/agent-models.ts'
 // @ts-ignore Node type stripping requires explicit TypeScript extension.
 import { MANAGED_LLAMACPP_MODEL_ARTIFACT } from '../../../shared/managed-local-ai.ts'
 
@@ -52,6 +52,7 @@ export function changeSummary(agent: AgentId | null, runtime: ManagedRuntimeSnap
   if (!agent) return runtime?.localModelReady
     ? 'From now on, Gappd makes notes on this Mac.'
     : `Gappd downloads the notes model once (${MODEL_SIZE}), then makes notes on this Mac. You can keep using Gappd while it downloads.`
+  if (!model) return `From now on, Gappd makes notes with ${agentInfo(agent).name}'s default model${catalog ? `, now ${defaultModelSummary(catalog)}` : ''}.`
   const name = agentModelName(catalog, model)
   return effort ? `From now on, Gappd makes notes with ${name} at ${effort} reasoning effort.` : `From now on, Gappd makes notes with ${name}.`
 }
