@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gappd-dev/gappd/internal/ai"
@@ -57,6 +58,15 @@ func TestUseCodexCommandSavesTheDefaultAsUnset(t *testing.T) {
 	cfg, err := config.Load()
 	if err != nil || cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "" || cfg.AI.AgentReasoningEffort != "" {
 		t.Fatalf("Load() = %+v, %v", cfg.AI, err)
+	}
+}
+
+func TestUseCodexCommandRefusesAPickedFormerDefaultThatIsGone(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cmd := appConfigUseAgentCmd()
+	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", fakeCodexCommand(t), "--model", "gpt-5.6-terra", "--reasoning-effort", "medium"})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "does not offer") {
+		t.Fatalf("Execute() = %v, want the picked model refused, not replaced", err)
 	}
 }
 

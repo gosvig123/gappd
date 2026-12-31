@@ -146,30 +146,40 @@ var formerDefaults = map[string]AgentSelection{
 	config.ProviderClaudeCode: {Model: "sonnet", Effort: "medium"},
 }
 
-// SavedAgentChoice returns the saved model and effort, or two empty strings
-// when the user follows the default. A former default pair that the install no
-// longer lists counts as following it, because old configs do not record
-// whether the user chose the pair.
-func SavedAgentChoice(id string, catalog AgentCatalog, savedModel, savedEffort string) (string, string) {
-	model, effort := strings.TrimSpace(savedModel), strings.ToLower(strings.TrimSpace(savedEffort))
+// IsFormerDefault reports whether a pair is one that Gappd once saved for users
+// who accepted the default.
+func IsFormerDefault(id, model, effort string) bool {
+	former, known := formerDefaults[id]
+	return known && model == former.Model && effort == former.Effort
+}
+
+// SavedAgentChoice reads the model and effort that a saved config means now, or
+// two empty strings when the user follows the default. A former default pair
+// that the install no longer lists follows it too, unless the config marks the
+// pair as chosen. A saved effort means nothing for a model without effort levels.
+func SavedAgentChoice(settings config.AI, catalog AgentCatalog) (string, string) {
+	model, effort := strings.TrimSpace(settings.AgentModel), strings.ToLower(strings.TrimSpace(settings.AgentReasoningEffort))
 	if model == "" {
 		return "", ""
 	}
-	former, known := formerDefaults[id]
-	if known && model == former.Model && effort == former.Effort && findAgentModel(catalog.Models, model) == nil {
+	listed := findAgentModel(catalog.Models, model)
+	if listed == nil && !settings.AgentModelChosen && IsFormerDefault(settings.Provider, model, effort) {
 		return "", ""
+	}
+	if listed != nil && len(listed.ReasoningEfforts) == 0 {
+		return model, ""
 	}
 	return model, effort
 }
 
-// ResolveAgentSelection maps saved configuration onto the installed catalog.
+// ResolveAgentSelection maps a model choice onto the installed catalog.
 // An unset model resolves to the catalog default pair. An explicit model keeps
 // its saved effort, or uses the model's default effort when none was saved. A
 // chosen model or effort that the catalog does not list is an error, never a
 // silent fallback.
-func ResolveAgentSelection(id string, catalog AgentCatalog, savedModel, savedEffort string) (AgentSelection, error) {
+func ResolveAgentSelection(id string, catalog AgentCatalog, chosenModel, chosenEffort string) (AgentSelection, error) {
 	name := AgentName(id)
-	model, effort := SavedAgentChoice(id, catalog, savedModel, savedEffort)
+	model, effort := strings.TrimSpace(chosenModel), strings.ToLower(strings.TrimSpace(chosenEffort))
 	if model == "" {
 		model, effort = catalog.DefaultModel, catalog.DefaultReasoningEffort
 	}
@@ -180,7 +190,7 @@ func ResolveAgentSelection(id string, catalog AgentCatalog, savedModel, savedEff
 	if selected == nil {
 		return AgentSelection{}, fmt.Errorf("%s on this Mac does not offer your saved model %s. Use the default model or choose another one in Settings", name, model)
 	}
-	if effort == "" || len(selected.ReasoningEfforts) == 0 {
+	if effort == "" {
 		return AgentSelection{Model: model, Effort: defaultEffort(selected, ""), ContextTokens: selected.ContextTokens}, nil
 	}
 	if !slices.Contains(selected.ReasoningEfforts, effort) {

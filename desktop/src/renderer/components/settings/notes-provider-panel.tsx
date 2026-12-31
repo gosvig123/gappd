@@ -1,6 +1,6 @@
 import './notes-provider.css'
 
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Cloud, Download, Laptop, Lock, Send, SlidersHorizontal, UserRound, WifiOff } from 'lucide-react'
 import type { AgentId, AgentInstall, AIProviderStatus } from '../../../shared/ipc-contract'
 import { AGENTS, agentInfo, type AgentInfo } from '../../../shared/agents'
@@ -30,6 +30,8 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const details = useRef<HTMLDivElement>(null)
+  const focusDefault = useRef(false)
   const found = useAgentInstalls(true)
   const agent = choice === LOCAL ? null : choice
   const install = agent ? installFor(found.installs, agent) : null
@@ -41,6 +43,13 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
       .catch((cause) => setError(errorMessage(cause)))
       .finally(() => setLoading(false))
   }, [])
+
+  // "Use the default" removes its own button, so focus moves to the Default row after the save.
+  useEffect(() => {
+    if (busy || !focusDefault.current) return
+    focusDefault.current = false
+    details.current?.querySelector<HTMLButtonElement>('.notes-model')?.focus()
+  }, [busy])
 
   const saved = status?.provider === choice ? { model: status.agentModel, effort: status.agentReasoningEffort } : FOLLOW_DEFAULT
   const switching = status !== null && choice !== status.provider
@@ -62,6 +71,7 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
   }
   const followDefault = () => {
     setModel(''); setEffort('')
+    focusDefault.current = true
     void save(FOLLOW_DEFAULT)
   }
   const cancel = () => {
@@ -103,10 +113,10 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
       {found.checking && !found.installs ? <p className="notes-footnote">Looking for {nameList(AGENTS)} on this Mac…</p> : null}
       {missing.length && !found.checking ? <p className="notes-footnote">Gappd also works with {nameList(missing)}. Install one and Gappd finds it here. <button type="button" className="notes-link" onClick={found.recheck}>Check again</button></p> : null}
       {agent
-        ? <AgentDetails info={agentInfo(agent)} found={found} install={install} catalog={catalog} status={status} model={model} effort={effort} saved={saved} disabled={busy}
-            onModelChange={(value) => { setModel(value); setEffort(defaultEffortForModel(catalog.catalog, value)) }} onEffortChange={setEffort} onFollowDefault={followDefault} />
+        ? <AgentDetails rootRef={details} info={agentInfo(agent)} found={found} install={install} catalog={catalog} status={status} model={model} effort={effort} saved={saved} disabled={busy}
+            onModelChange={(value) => { setModel(value); setEffort(defaultEffortForModel(catalog.catalog, value)) }} onEffortChange={setEffort} onFollowDefault={followDefault} onUseInstall={() => void save()} />
         : <LocalDetails runtime={runtime} inUse={status?.provider === LOCAL} onRepair={onRepair} />}
-      {error ? <div className="status-note danger">{error}</div> : null}
+      {error ? <div className="status-note danger" role="alert">{error}</div> : null}
       {pending ? (
         <div className="notes-change-bar">
           <ArrowLeftRight aria-hidden="true" />
@@ -172,21 +182,26 @@ function LocalDetails({ runtime, inUse, onRepair }: { runtime: ManagedRuntimeSna
 }
 
 type AgentDetailsProps = {
+  rootRef: RefObject<HTMLDivElement | null>
   info: AgentInfo; found: AgentInstallsState; install: AgentInstall | null; catalog: AgentCatalogState; status: AIProviderStatus | null
   model: string; effort: string; saved: Selection; disabled: boolean
-  onModelChange: (model: string) => void; onEffortChange: (effort: string) => void; onFollowDefault: () => void
+  onModelChange: (model: string) => void; onEffortChange: (effort: string) => void; onFollowDefault: () => void; onUseInstall: () => void
 }
 
-function AgentDetails({ info, found, install, catalog, status, model, effort, saved, disabled, onModelChange, onEffortChange, onFollowDefault }: AgentDetailsProps) {
+function AgentDetails({ rootRef, info, found, install, catalog, status, model, effort, saved, disabled, onModelChange, onEffortChange, onFollowDefault, onUseInstall }: AgentDetailsProps) {
   if (found.checking || !found.installs) return <div className="status-note">Looking for {info.name} on this Mac…</div>
-  if (!install?.executable) return <Problem text={`${info.name} is not on this Mac. ${info.install}, and Gappd finds it here.`} onAction={found.recheck} />
-  if (!install.signedIn) return <Problem text={`${info.name} is not signed in. ${info.signIn}, then come back.`} onAction={found.recheck} />
+  if (!install?.executable) return <Problem text={`${info.name} is not on this Mac. ${info.install}, and Gappd finds it here.`} action="Check again" onAction={found.recheck} />
+  if (!install.signedIn) return <Problem text={`${info.name} is not signed in. ${info.signIn}, then come back.`} action="Check again" onAction={found.recheck} />
   if (catalog.loading) return <div className="status-note">Loading {info.name} models…</div>
-  if (catalog.error || !catalog.catalog) return <Problem text={catalog.error || `Could not read the installed ${info.name} model catalog.`} onAction={catalog.refresh} />
-  const retired = agentSelectionIsUnavailable(catalog.catalog, model)
+  if (catalog.error || !catalog.catalog) return <Problem text={catalog.error || `Could not read the installed ${info.name} model catalog.`} action="Check again" onAction={catalog.refresh} />
+  const missing = agentSelectionIsUnavailable(catalog.catalog, model)
+  // Notes can still run on an older install, while this list comes from the newest one.
+  const older = status?.provider === info.id && status.available && status.agentExecutable !== install.executable && model === saved.model ? status.agentExecutable : null
+  const retired = missing && !older
   const unavailable = !retired && status?.provider === info.id && !status.available ? status.error || `${info.name} is unavailable.` : null
   return (
-    <div className="notes-details">
+    <div className="notes-details" ref={rootRef}>
+      {older ? <Problem tone="info" text={`Notes run on the ${info.name} at ${older}. This list is from a newer one (${install.version}).${missing ? ` It does not offer ${model}. Choose another model to switch to it.` : ''}`} action={missing ? undefined : 'Use the newer one'} disabled={disabled} onAction={onUseInstall} /> : null}
       {unavailable ? <div className="status-note danger">{unavailable}</div> : null}
       {retired ? <Problem text={`${info.name} on this Mac does not offer your saved model ${model}, so notes are waiting. Use the default (now ${defaultModelSummary(catalog.catalog)}) or choose another model.`} action="Use the default" disabled={disabled} onAction={onFollowDefault} /> : null}
       <AgentModelPicker catalog={catalog.catalog} model={model} effort={effort} savedModel={saved.model} savedEffort={saved.effort} disabled={disabled} onModelChange={onModelChange} onEffortChange={onEffortChange} />
@@ -195,6 +210,8 @@ function AgentDetails({ info, found, install, catalog, status, model, effort, sa
   )
 }
 
-function Problem({ text, action = 'Check again', disabled = false, onAction }: { text: string; action?: string; disabled?: boolean; onAction: () => void }) {
-  return <div className="notes-problem"><AlertCircleIcon aria-hidden="true" /><span>{text}</span><Button className="compact-action" disabled={disabled} onClick={onAction}>{action}</Button></div>
+type ProblemProps = { text: string; tone?: 'danger' | 'info'; action?: string; disabled?: boolean; onAction: () => void }
+
+function Problem({ text, tone = 'danger', action, disabled = false, onAction }: ProblemProps) {
+  return <div className={cx('notes-problem', tone)}><AlertCircleIcon aria-hidden="true" /><span>{text}</span>{action ? <Button className="compact-action" disabled={disabled} onClick={onAction}>{action}</Button> : null}</div>
 }

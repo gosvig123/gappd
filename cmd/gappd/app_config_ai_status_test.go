@@ -53,6 +53,10 @@ func TestCodexStatusRecoversARetiredFormerDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	applyAgent(&cfg, config.ProviderCodexExec, fakeCodexCommand(t), ai.AgentSelection{Model: "gpt-5.6-terra", Effort: "medium"})
+	if status := aiStatusFor(cfg); !cfg.AI.AgentModelChosen || status.Available || status.AI.AgentModel != "gpt-5.6-terra" {
+		t.Fatalf("status = %+v, want a pair picked in this version to count as chosen", status)
+	}
+	cfg.AI.AgentModelChosen = false
 	if status := aiStatusFor(cfg); !status.Available || status.AI.AgentModel != "" || status.AI.AgentReasoningEffort != "" {
 		t.Fatalf("status = %+v, want available and following the default", status)
 	}

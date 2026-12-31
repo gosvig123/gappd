@@ -51,7 +51,8 @@ func installedAgentCatalog(settings config.AI) (ai.AgentCatalog, error) {
 }
 
 func agentProviderFrom(settings config.AI, catalog ai.AgentCatalog) (*ai.AgentProvider, error) {
-	selection, err := ai.ResolveAgentSelection(settings.Provider, catalog, settings.AgentModel, settings.AgentReasoningEffort)
+	model, effort := ai.SavedAgentChoice(settings, catalog)
+	selection, err := ai.ResolveAgentSelection(settings.Provider, catalog, model, effort)
 	if err != nil {
 		return nil, err
 	}

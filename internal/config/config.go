@@ -22,6 +22,10 @@ type AI struct {
 	// AgentReasoningEffort is an effort advertised by the selected agent model.
 	// An empty value resolves to the model's catalog default at operation time.
 	AgentReasoningEffort string `toml:"agent_reasoning_effort,omitempty"`
+	// AgentModelChosen marks a chosen model that looks like a former default.
+	// It is written only for such a model, because older versions of Gappd
+	// reject config keys that they do not know.
+	AgentModelChosen bool `toml:"agent_model_chosen,omitempty"`
 	// Legacy Installed Codex keys. Loading moves them to the agent keys, so
 	// saving never writes them again.
 	LegacyCodexExecutable      string `toml:"codex_executable,omitempty"`

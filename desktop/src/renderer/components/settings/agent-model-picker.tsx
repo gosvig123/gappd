@@ -39,7 +39,7 @@ export function AgentModelPicker({ catalog, model, effort, savedModel, savedEffo
                 className={cx('notes-model', choice.value === model && 'selected', !choice.available && 'unavailable')}
                 onClick={() => onModelChange(choice.value)}>
                 <span className="notes-radio" aria-hidden="true" />
-                <span className="notes-model-name"><strong>{option?.displayName || choice.value}</strong> <code>{choice.value}</code></span>
+                <span className="notes-model-name"><strong>{option?.displayName || choice.value}</strong>{option?.displayName && option.displayName !== choice.value ? <> <code>{choice.value}</code></> : null}</span>
                 {!choice.available ? <span className="status-pill error">Not available</span> : null}
               </button>
             )

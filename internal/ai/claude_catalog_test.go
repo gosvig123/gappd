@@ -30,7 +30,7 @@ case "$line" in *'"subtype":"initialize"'*) ;; *) exit 2 ;; esac
 	return newCLI(claudeCodeAgent{}, path)
 }
 
-func TestClaudeCatalogShowsNewFamiliesAndKeepsAliasesStable(t *testing.T) {
+func TestClaudeCatalogKeepsListedNamesAndAddsTheirAliases(t *testing.T) {
 	c := fakeClaude(t, `printf '%s\n' '{"type":"system","subtype":"ui"}' '{"type":"control_response","response":{"subtype":"success","response":{"models":[`+
 		`{"value":"default","resolvedModel":"claude-willow-9","displayName":"Default"},`+
 		`{"value":"claude-willow-9","resolvedModel":"claude-willow-9","displayName":"Willow","supportedEffortLevels":["low","medium"]},`+
@@ -41,14 +41,14 @@ func TestClaudeCatalogShowsNewFamiliesAndKeepsAliasesStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := modelIDs(catalog), []string{"claude-willow-9", "opus", "fable", "haiku"}; !reflect.DeepEqual(got, want) {
+	if got, want := modelIDs(catalog), []string{"claude-willow-9", "opus", "opus[1m]", "fable", "claude-fable-99", "haiku"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("models = %v, want %v", got, want)
 	}
 	// Sonnet is gone here, so the default is the one Claude Code names.
 	if catalog.DefaultModel != "claude-willow-9" || catalog.DefaultReasoningEffort != "medium" {
 		t.Fatalf("default = %s/%s", catalog.DefaultModel, catalog.DefaultReasoningEffort)
 	}
-	if efforts := catalog.Models[3].ReasoningEfforts; len(efforts) != 0 {
+	if efforts := catalog.Models[5].ReasoningEfforts; len(efforts) != 0 {
 		t.Fatalf("haiku efforts = %v, want none", efforts)
 	}
 }

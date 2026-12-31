@@ -73,7 +73,7 @@ func aiStatusFor(cfg config.Config) appprotocol.AIStatusResponse {
 		return unavailableAIStatus(status, err)
 	}
 	// The app sees "follows the default" here, also for an old config that saved its name.
-	status.AI.AgentModel, status.AI.AgentReasoningEffort = ai.SavedAgentChoice(cfg.AI.Provider, catalog, cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort)
+	status.AI.AgentModel, status.AI.AgentReasoningEffort = ai.SavedAgentChoice(cfg.AI, catalog)
 	provider, err := agentProviderFrom(cfg.AI, catalog)
 	if err != nil {
 		return unavailableAIStatus(status, err)
@@ -198,7 +198,7 @@ func appConfigUseAgentCmd() *cobra.Command {
 			if !config.IsAgentProvider(agent) {
 				return fmt.Errorf("unsupported agent %q (supported: %s)", agent, strings.Join(config.AgentProviders, ", "))
 			}
-			settings := config.AI{Provider: agent, AgentExecutable: strings.TrimSpace(executable), AgentModel: model, AgentReasoningEffort: reasoningEffort}
+			settings := config.AI{Provider: agent, AgentExecutable: strings.TrimSpace(executable), AgentModel: model, AgentReasoningEffort: reasoningEffort, AgentModelChosen: true}
 			provider, err := newAgentProvider(settings)
 			if err != nil {
 				return err
@@ -232,6 +232,7 @@ func applyAgent(cfg *config.Config, agent, executable string, selection ai.Agent
 	cfg.AI.AgentExecutable = strings.TrimSpace(executable)
 	cfg.AI.AgentModel = selection.Model
 	cfg.AI.AgentReasoningEffort = selection.Effort
+	cfg.AI.AgentModelChosen = ai.IsFormerDefault(agent, selection.Model, selection.Effort)
 }
 
 func loadAppConfig() (config.Config, error) {

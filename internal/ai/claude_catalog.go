@@ -20,8 +20,8 @@ const claudeListRequest = `{"type":"control_request","request_id":"gappd","reque
 const claudeDefaultValue = "default"
 
 // claudeAliases are the family aliases Claude Code documents. Each one runs
-// the newest model of its family. They keep the saved model stable when the
-// list shows a dated name instead, and stand in when there is no list.
+// the newest model of its family. They join the list when it shows a family only
+// by a longer name, and stand in when there is no list.
 var claudeAliases = []string{"sonnet", "opus", "fable", "haiku"}
 
 type claudeListedModel struct {
@@ -88,14 +88,17 @@ func convertClaudeModels(listed []claudeListedModel) []AgentModel {
 			continue
 		}
 		model := AgentModel{ID: entry.Value, DisplayName: entry.DisplayName, ReasoningEfforts: entry.Efforts}
-		if alias := claudeAlias(entry.Value); alias != "" && !ids[alias] {
-			model.ID, ids[alias] = alias, true
-		}
 		if model.DisplayName == "" {
 			model.DisplayName = model.ID
 		}
 		model.IsDefault = ownDefault != "" && entry.ResolvedModel == ownDefault
 		model.DefaultReasoningEffort = defaultEffort(&model, claudeDefaultHint.effort)
+		if alias := claudeAlias(entry.Value); alias != "" && !ids[alias] {
+			ids[alias] = true
+			family := model
+			family.ID, family.DisplayName = alias, claudeAliasName(alias)
+			models = append(models, family)
+		}
 		models = append(models, model)
 	}
 	return models
@@ -111,6 +114,10 @@ func claudeAlias(value string) string {
 	return claudeAliases[index]
 }
 
+func claudeAliasName(alias string) string {
+	return strings.ToUpper(alias[:1]) + alias[1:]
+}
+
 // claudeAliasModels stands in for a Claude Code that does not answer the list
 // request. Its --help names the effort levels.
 func claudeAliasModels(c cli) ([]AgentModel, error) {
@@ -124,7 +131,7 @@ func claudeAliasModels(c cli) ([]AgentModel, error) {
 	}
 	models := make([]AgentModel, len(claudeAliases))
 	for index, alias := range claudeAliases {
-		models[index] = AgentModel{ID: alias, DisplayName: strings.ToUpper(alias[:1]) + alias[1:], ReasoningEfforts: efforts}
+		models[index] = AgentModel{ID: alias, DisplayName: claudeAliasName(alias), ReasoningEfforts: efforts}
 		models[index].DefaultReasoningEffort = defaultEffort(&models[index], claudeDefaultHint.effort)
 	}
 	return models, nil

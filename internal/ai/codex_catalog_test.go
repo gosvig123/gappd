@@ -68,6 +68,10 @@ func TestSavedFormerDefaultFollowsTheDefaultOnlyWhenRetired(t *testing.T) {
 	if chosen, err := resolveCodex(catalogFixtures(), former.Model, "high"); err == nil {
 		t.Fatalf("another effort means a deliberate choice, but it was replaced: %+v", chosen)
 	}
+	marked := config.AI{AgentModel: former.Model, AgentReasoningEffort: former.Effort, AgentModelChosen: true}
+	if chosen, err := resolveSavedCodex(catalogFixtures(), marked); err == nil {
+		t.Fatalf("a pair marked as chosen was replaced: %+v", chosen)
+	}
 }
 
 func TestResolveDropsAnEffortTheModelDoesNotHave(t *testing.T) {
@@ -237,9 +241,17 @@ func TestCodexCatalogNamesTheStepWhenTheReadFails(t *testing.T) {
 }
 
 func resolveCodex(models []AgentModel, model, effort string) (AgentSelection, error) {
-	return ResolveAgentSelection(config.ProviderCodexExec, newAgentCatalog(models, codexDefaultHint), model, effort)
+	return resolveSavedCodex(models, config.AI{AgentModel: model, AgentReasoningEffort: effort})
 }
 
 func codexCLI(executable string) cli {
 	return newCLI(codexAgent{}, executable)
+}
+
+// resolveSavedCodex resolves a saved config the way every AI operation does.
+func resolveSavedCodex(models []AgentModel, settings config.AI) (AgentSelection, error) {
+	settings.Provider = config.ProviderCodexExec
+	catalog := newAgentCatalog(models, codexDefaultHint)
+	model, effort := SavedAgentChoice(settings, catalog)
+	return ResolveAgentSelection(settings.Provider, catalog, model, effort)
 }
