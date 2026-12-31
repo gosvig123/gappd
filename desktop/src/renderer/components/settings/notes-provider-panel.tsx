@@ -4,7 +4,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { ArrowLeftRight, Cloud, Download, Laptop, Lock, Send, SlidersHorizontal, UserRound, WifiOff } from 'lucide-react'
 import type { AgentId, AgentInstall, AIProviderStatus } from '../../../shared/ipc-contract'
 import { AGENTS, agentInfo, type AgentInfo } from '../../../shared/agents'
-import { agentSelectionIsUnavailable, agentSelectionIsValid, defaultEffortForModel, defaultModelSummary } from '../../../shared/agent-models'
+import { agentModelName, agentSelectionIsUnavailable, agentSelectionIsValid, defaultEffortForModel, defaultModelSummary } from '../../../shared/agent-models'
 import { MANAGED_LLAMACPP_MODEL_ARTIFACT } from '../../../shared/managed-local-ai'
 import { type AgentCatalogState, useAgentCatalog } from '../../hooks/use-agent-catalog'
 import { type AgentInstallsState, useAgentInstalls } from '../../hooks/use-agent-installs'
@@ -209,7 +209,7 @@ function AgentDetails({ rootRef, info, found, install, catalog, status, model, e
       {unavailable ? <div className="status-note danger">{unavailable}</div> : null}
       {retired ? <Problem text={`${info.name} on this Mac does not offer your saved model ${model}, so notes are waiting. Use the default (now ${defaultModelSummary(catalog.catalog)}) or choose another model.`} action="Use the default" disabled={disabled} onAction={onFollowDefault} /> : null}
       <AgentModelPicker catalog={catalog.catalog} model={model} effort={effort} savedModel={saved.model} savedEffort={saved.effort} disabled={disabled} onModelChange={onModelChange} onEffortChange={onEffortChange} />
-      {model && model !== catalog.catalog.defaultModel ? <p className="notes-footnote">Default is picked for speed. Some other models can take several minutes longer per meeting.</p> : null}
+      {model && agentModelName(catalog.catalog, model) !== agentModelName(catalog.catalog, catalog.catalog.defaultModel) ? <p className="notes-footnote">Default is picked for speed. Some other models can take several minutes longer per meeting.</p> : null}
       <p className="notes-footnote">Applies to every Gappd AI task that uses {info.name}. <button type="button" className="notes-link" onClick={catalog.refresh}>Refresh models</button></p>
     </div>
   )

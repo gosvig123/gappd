@@ -79,6 +79,45 @@ func TestSwitchingInstallsKeepsAnAcceptedFormerDefaultUnmarked(t *testing.T) {
 	}
 }
 
+func TestPickingAFormerDefaultFromAnotherInstallIsAChoice(t *testing.T) {
+	for name, test := range map[string]struct {
+		savedInstallListsIt bool
+		wantChosen          bool
+	}{
+		"Settings showed Default":   {savedInstallListsIt: false, wantChosen: true},
+		"Settings showed the model": {savedInstallListsIt: true, wantChosen: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			withoutIt, withIt := fakeCodexCommand(t), fakeCodexCommand(t)
+			script := strings.ReplaceAll(fakeCodexCommandScript, "fake-1-alder", "gpt-5.6-terra")
+			if err := os.WriteFile(withIt, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.AI.Provider, cfg.AI.AgentExecutable = config.ProviderCodexExec, withoutIt
+			if test.savedInstallListsIt {
+				cfg.AI.AgentExecutable = withIt
+			}
+			cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort = "gpt-5.6-terra", "medium"
+			if err := config.Save(cfg); err != nil {
+				t.Fatal(err)
+			}
+			cmd := appConfigUseAgentCmd()
+			cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", withIt, "--model", "gpt-5.6-terra", "--reasoning-effort", "medium"})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if cfg, err = config.Load(); err != nil || cfg.AI.AgentModel != "gpt-5.6-terra" || cfg.AI.AgentModelChosen != test.wantChosen {
+				t.Fatalf("AI config = %+v, %v; want chosen = %v", cfg.AI, err, test.wantChosen)
+			}
+		})
+	}
+}
+
 func TestApplyCodexPreservesLocalSettings(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	cfg, err := config.Load()

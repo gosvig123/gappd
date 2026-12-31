@@ -214,6 +214,7 @@ func appConfigUseAgentCmd() *cobra.Command {
 			if strings.TrimSpace(model) != "" {
 				choice = provider.Selection()
 			}
+			forgetRetiredDefault(&cfg)
 			applyAgent(&cfg, agent, executable, choice)
 			if err := config.Save(cfg); err != nil {
 				return fmt.Errorf("save config: %w", err)
@@ -228,6 +229,17 @@ func appConfigUseAgentCmd() *cobra.Command {
 	_ = cmd.MarkFlagRequired("agent")
 	_ = cmd.MarkFlagRequired("executable")
 	return cmd
+}
+
+// forgetRetiredDefault clears a former default that Settings already shows as
+// Default, so picking that same model from another install is a new choice.
+func forgetRetiredDefault(cfg *config.Config) {
+	if cfg.AI.AgentModelChosen || !ai.IsFormerDefault(cfg.AI.Provider, cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort) {
+		return
+	}
+	if catalog, err := installedAgentCatalog(cfg.AI); err == nil {
+		cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort = ai.SavedAgentChoice(cfg.AI, catalog)
+	}
 }
 
 func applyAgent(cfg *config.Config, agent, executable string, selection ai.AgentSelection) {

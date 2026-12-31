@@ -233,7 +233,7 @@ func (c AgentCatalog) WithSavedModel(saved string) AgentCatalog {
 		return c
 	}
 	named := *listed
-	named.ID, named.DisplayName, named.IsDefault = saved, saved, false
+	named.ID, named.IsDefault = saved, false
 	c.Models = append(slices.Clone(c.Models), named)
 	return c
 }
