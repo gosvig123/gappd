@@ -85,6 +85,14 @@ test('a broken draft line rejects the drain instead of throwing from the pipe', 
   await assert.rejects(pending, /Invalid JSON/)
 })
 
+test('a drain killed inside a draft line does not quote the draft', { timeout: 2000 }, async () => {
+  const child = new FakeChild()
+  const pending = protocol(child).requestDrainWithDrafts({ capability: 'summarization' }, () => {})
+  child.stdout.write('{"draft":{"meetingId":"m","text":"private')
+  child.emit('close', 1, null)
+  await assert.rejects(pending, { message: 'gappd exited with code 1' })
+})
+
 test('a failed command reports stderr and an aborted command rejects with its error', { timeout: 2000 }, async () => {
   const failed = new FakeChild()
   const failing = protocol(failed).requestCommand('test.request', {})

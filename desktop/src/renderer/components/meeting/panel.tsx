@@ -48,7 +48,8 @@ export function MeetingPanel({ view, confirm }: { view: AppView; confirm: Confir
 function PanelFooter({ view, confirm, meeting, tab, transcript }: { view: AppView; confirm: ConfirmController; meeting: MeetingDetail; tab: TabId; transcript: string }) {
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
-  const text = tab === 'summary' ? meeting.summary ?? '' : transcript
+  // A draft on screen is not the saved notes, so there is nothing to copy until the checked notes arrive.
+  const text = tab === 'summary' ? (view.notesDraft ? '' : meeting.summary ?? '') : transcript
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied(true); setError('') }
     catch { setError('Could not copy. Select the text and copy it manually.') }

@@ -99,7 +99,8 @@ function collectCommandOutput(id: AppRequestID, child: ReturnType<typeof spawn>,
   child.once('error', (error) => { processError = spawnError(error); if (!signal?.aborted) reject(processError) })
   child.once('close', (code) => {
     if (processError) return reject(processError)
-    if (code !== 0) return reject(backendError(id, stderr || stdout || `gappd exited with code ${code}`))
+    // Output with draft lines can end in the middle of one, and errors never quote notes.
+    if (code !== 0) return reject(backendError(id, stderr || (takeLine ? '' : stdout) || `gappd exited with code ${code}`))
     if (stderr.trim()) console.warn(stderr.trim())
     resolve(stdout)
   })
