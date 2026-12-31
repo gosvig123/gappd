@@ -30,6 +30,8 @@ export type ManagedRuntimeSnapshot = {
   running: boolean
   /** The Local AI notes model is on this Mac, whichever provider is in use. */
   localModelReady: boolean
+  /** Notes come from an agent CLI, so making them does not load this Mac. */
+  notesUseAgent: boolean
   canRetry: boolean
   canRepair: boolean
   progress?: number

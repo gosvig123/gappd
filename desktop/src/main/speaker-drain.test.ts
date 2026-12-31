@@ -4,22 +4,30 @@ import { readFileSync } from 'node:fs'
 // @ts-expect-error explicit extension for Node tests
 import { loadSourceModule } from './source-module-test-helper.ts'
 
-function drainFixture() {
+type Draft = { meetingId: string; text: string; ended: boolean }
+
+function drainFixture({ agent = false } = {}) {
   const calls: string[] = []
   const state = { recognized: true, recognition: Promise.resolve(), drain: Promise.resolve(), pending: ['summarization'], failDiarization: false }
-  const ready = { capabilities: { transcription: { readiness: 'ready' }, diarization: { readiness: 'ready' }, summarization: { readiness: 'ready' } } }
+  const notes: { input: { readyBefore?: string }; draft: (draft: Draft) => void; finish: (completed?: number) => void; signal: AbortSignal }[] = []
+  const ready = { notesUseAgent: agent, capabilities: { transcription: { readiness: 'ready' }, diarization: { readiness: 'ready' }, summarization: { readiness: 'ready' } } }
   const module = loadSourceModule(new URL('./drain-coordinator.ts', import.meta.url), {
     './app-protocol': { requestCommand: async (command: string, input: { capability: string }) => {
       calls.push(command === 'processing.drain' ? input.capability : command)
       if (command === 'processing.drain') await state.drain
       if (command === 'processing.drain' && input.capability === 'diarization' && state.failDiarization) throw new Error('claim failed')
       return command === 'processing.pending' ? { capabilities: state.pending } : { completed: 0, failed: 0 }
-    } },
+    },
+    requestDrainWithDrafts: (input: { readyBefore?: string }, draft: (draft: Draft) => void, _env: object, signal: AbortSignal) => new Promise((resolve, reject) => {
+      calls.push('agent notes')
+      signal.addEventListener('abort', () => reject(new Error('aborted')))
+      notes.push({ input, draft, signal, finish: (completed = 1) => resolve({ completed, failed: 0 }) })
+    }) },
     './speaker-recognition': { recognizePendingSpeakers: async () => { calls.push('recognize'); await state.recognition; return state.recognized } },
     './managed-runtime/runtime': { managedRuntime: { observe: () => () => {}, status: () => ready, using: async (_: unknown, work: () => Promise<unknown>) => work() } },
-    './summary-runtime': { usingSummaryRuntime: async (work: (env: object) => Promise<unknown>) => work({}) },
+    './summary-runtime': { usingSummaryRuntime: async (work: (env: object) => Promise<unknown>) => work({}), usingNotesAgent: async (work: (env: object) => Promise<unknown>) => work({}) },
   }, { AbortController, AbortSignal, setInterval: () => 1, clearInterval: () => {}, console })
-  return { calls, state, module }
+  return { calls, state, notes, module }
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve))
@@ -114,6 +122,89 @@ test('an edit recognizes speakers only after the running drain ends', { timeout:
   finish(); for (let step = 0; step < 4; step++) await settle()
   assert.deepEqual(f.calls.slice(3), ['transcription', 'diarization', 'recognize', 'summarization'])
   await f.module.stopDrainCoordinator()
+})
+
+const settled = async () => { for (let step = 0; step < 6; step++) await settle() }
+
+test('agent notes keep running when a recording starts, and other steps pause', { timeout: 2000 }, async () => {
+  const f = drainFixture({ agent: true })
+  f.module.startDrainCoordinator(); await settled()
+  assert.deepEqual(f.calls, ['recognize', 'processing.pending', 'agent notes'])
+  await f.module.pauseDrains('recording')
+  assert.equal(f.notes[0].signal.aborted, false)
+  f.calls.length = 0
+  f.module.requestDrains(); await settled()
+  // Recognition runs so the next notes can start; transcription, detection, and facts wait for the recording to end.
+  assert.deepEqual(f.calls, ['recognize', 'agent notes'])
+  f.notes[0].finish(); f.notes[1].finish(); await settled()
+  assert.equal(f.calls.includes('transcription') || f.calls.includes('meetings.extractPersonFacts'), false)
+  f.module.resumeDrains('recording'); await settled()
+  assert.ok(f.calls.includes('transcription') && f.calls.includes('meetings.extractPersonFacts'))
+  await f.module.stopDrainCoordinator()
+})
+
+test('agent notes can start during a recording', { timeout: 2000 }, async () => {
+  const f = drainFixture({ agent: true })
+  f.state.pending = []
+  f.module.startDrainCoordinator(); await settled()
+  await f.module.pauseDrains('recording')
+  f.state.pending = ['transcription', 'summarization']
+  f.calls.length = 0
+  await f.module.requestPendingDrains(); await settled()
+  assert.deepEqual(f.calls, ['processing.pending', 'recognize', 'agent notes'])
+  await f.module.stopDrainCoordinator()
+})
+
+test('Local AI notes stop when a recording starts and do not start during it', { timeout: 2000 }, async () => {
+  const f = drainFixture()
+  f.state.pending = []
+  f.module.startDrainCoordinator(); await settled()
+  await f.module.pauseDrains('recording')
+  f.state.pending = ['summarization']
+  f.calls.length = 0
+  await f.module.requestPendingDrains(); await settled()
+  assert.deepEqual(f.calls, ['processing.pending'])
+  await f.module.stopDrainCoordinator()
+})
+
+test('a slow agent holds up neither the next Meeting nor its notes', { timeout: 2000 }, async () => {
+  const f = drainFixture({ agent: true })
+  f.module.startDrainCoordinator(); await settled()
+  const cutoff = f.notes[0].input.readyBefore
+  assert.ok(cutoff && Date.parse(cutoff) <= Date.now())
+  await new Promise(resolve => setTimeout(resolve, 5))
+  f.calls.length = 0
+  f.module.requestDrains(); await settled()
+  assert.deepEqual(f.calls, ['recognize', 'transcription', 'agent notes', 'diarization'])
+  // Notes take only Meetings that were ready when recognition last ended.
+  assert.ok(f.notes[1].input.readyBefore! > cutoff)
+  f.calls.length = 0
+  f.module.requestDrains(); await settled()
+  assert.equal(f.calls.includes('agent notes'), false)
+  f.notes[1].finish(); await settled()
+  // Recognition skipped the Meetings that had notes in progress, so it runs again before new notes.
+  assert.deepEqual(f.calls.slice(-2), ['recognize', 'agent notes'])
+  assert.equal(f.notes[0].signal.aborted, false)
+  await f.module.stopDrainCoordinator()
+})
+
+test('sleep and quit stop agent notes and end their draft', { timeout: 2000 }, async () => {
+  const f = drainFixture({ agent: true })
+  const drafts: Draft[] = []
+  f.module.onNotesDraftChanged((draft: Draft) => drafts.push(draft))
+  f.module.startDrainCoordinator(); await settled()
+  f.notes[0].draft({ meetingId: 'm', text: '## Draft', ended: false })
+  await f.module.pauseDrains('sleep')
+  assert.equal(f.notes[0].signal.aborted, true)
+  assert.deepEqual(drafts.map(draft => [draft.meetingId, draft.ended]), [['m', false], ['m', true]])
+  await settled()
+  assert.equal(f.notes.length, 1)
+  f.module.resumeDrains('sleep'); await settled()
+  assert.equal(f.notes.length, 2)
+  f.notes[1].draft({ meetingId: 'm', text: '## Again', ended: false })
+  await f.module.stopDrainCoordinator()
+  assert.equal(f.notes[1].signal.aborted, true)
+  assert.equal(drafts.at(-1)?.ended, true)
 })
 
 test('automatic UI label exposes its correction path without embedding data', () => {

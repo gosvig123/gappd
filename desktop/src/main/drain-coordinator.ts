@@ -1,8 +1,9 @@
 import type { ManagedRuntimeCapability, ManagedRuntimeSnapshot } from '../shared/managed-runtime'
-import { requestCommand } from './app-protocol'
+import type { NotesDraft } from '../shared/generated/contracts'
+import { requestCommand, requestDrainWithDrafts } from './app-protocol'
 import { managedRuntime } from './managed-runtime/runtime'
 import { recognizePendingSpeakers } from './speaker-recognition'
-import { usingSummaryRuntime } from './summary-runtime'
+import { usingNotesAgent, usingSummaryRuntime } from './summary-runtime'
 import { logFailure, reportFailure } from './error-log'
 
 const CAPABILITIES: ManagedRuntimeCapability[] = ['transcription', 'diarization', 'summarization']
@@ -14,6 +15,12 @@ const CAPABILITIES: ManagedRuntimeCapability[] = ['transcription', 'diarization'
 // Person facts come last: they read the labeled transcript after its notes are current. The step
 // runs on launch, on a readiness change, after a notes drain, and on the retry interval while a
 // Meeting failed; it counts waiting Meetings first, so it starts Local AI only for real work.
+// Notes from an agent CLI do not load this Mac, so they have their own flights beside the steps: they
+// keep running and can start during a recording, and the next Meeting's transcription does not wait
+// for them. They take only Meetings that were ready when the last recognition pass ended. A slow
+// model can need many minutes for one Meeting, so a second flight takes a Meeting that became ready
+// meanwhile; the backend claims keep two flights off the same Meeting.
+const MAX_NOTES_FLIGHTS = 2
 type DrainStep = ManagedRuntimeCapability | 'speakers' | 'facts'
 const STEPS: DrainStep[] = ['transcription', 'diarization', 'speakers', 'summarization', 'facts']
 const DRAIN_RETRY_INTERVAL_MS = 60_000
@@ -23,12 +30,16 @@ const DRAIN_RETRY_INTERVAL_MS = 60_000
 const SPEECH_RETRY_INTERVAL_MS = 5 * 60_000
 const TRANSCRIPTION_STALL_MS = 60 * 60_000
 export type DrainPauseReason = 'recording' | 'sleep'
-type Flight = { capability: DrainStep; controller: AbortController; done?: Promise<void> }
+type Flight = { capability: DrainStep; controller: AbortController; done?: Promise<void>; drafts: Set<string> }
 const pending = new Set<DrainStep>()
 const observers = new Set<() => void>()
 const factObservers = new Set<(at: number) => void>()
 const pauseCounts = new Map<DrainPauseReason, number>()
 let flight: Flight | null = null
+const notesFlights = new Set<Flight>()
+let recognizedAt = ''
+let recognizedDuringNotes = false
+const draftObservers = new Set<(draft: NotesDraft) => void>()
 let pendingCheckRunning = false
 let retryTimer: NodeJS.Timeout | null = null
 let stopObserving: (() => void) | null = null
@@ -52,6 +63,12 @@ export function onMeetingProcessingFinished(observer: () => void): void {
 export function onPersonFactsChanged(listener: (at: number) => void): () => void {
   factObservers.add(listener)
   return () => { factObservers.delete(listener) }
+}
+
+/** Registers a listener for draft notes; it returns the unsubscribe function. */
+export function onNotesDraftChanged(listener: (draft: NotesDraft) => void): () => void {
+  draftObservers.add(listener)
+  return () => { draftObservers.delete(listener) }
 }
 
 /** For Meetings queued for Person facts outside the processing flow. */
@@ -82,18 +99,23 @@ export async function stopDrainCoordinator(): Promise<void> {
   factsIncomplete = false
   transcriptionWaitSince = null
   stallLogged = false
-  const current = flight
-  current?.controller.abort()
-  await current?.done
+  recognizedAt = ''
+  recognizedDuringNotes = false
+  const current = [flight, ...notesFlights]
+  for (const running of current) running?.controller.abort()
+  await Promise.all(current.map((running) => running?.done))
 }
 
 export async function pauseDrains(reason: DrainPauseReason): Promise<void> {
   pauseCounts.set(reason, (pauseCounts.get(reason) ?? 0) + 1)
-  const current = flight
-  if (!current) return
-  pending.add(current.capability)
-  current.controller.abort()
-  await current.done
+  // A recording pauses the work that loads this Mac; sleep pauses everything.
+  const current = [flight, ...(reason === 'sleep' ? notesFlights : [])]
+  for (const running of current) {
+    if (!running) continue
+    pending.add(running.capability)
+    running.controller.abort()
+  }
+  await Promise.all(current.map((running) => running?.done))
 }
 
 export function resumeDrains(reason: DrainPauseReason): void {
@@ -179,13 +201,36 @@ function noteTranscriptionWait(waiting: boolean): void {
 }
 
 function startNextFlight(): void {
-  if (stopped || pauseCounts.size || flight) return
-  const capability = STEPS.find((candidate) => pending.has(candidate))
-  if (!capability) return
+  if (stopped || pauseCounts.has('sleep')) return
+  const agentNotes = managedRuntime.status().notesUseAgent
+  if (!flight) {
+    const capability = STEPS.find((candidate) => pending.has(candidate) && canStart(candidate, agentNotes))
+    if (capability) {
+      flight = newFlight(capability)
+      flight.done = runDrain(flight)
+    }
+  }
+  const recognizing = pending.has('speakers') || flight?.capability === 'speakers'
+  if (agentNotes && notesFlights.size < MAX_NOTES_FLIGHTS && !recognizing && flight?.capability !== 'summarization' && pending.has('summarization')) {
+    const next = newFlight('summarization')
+    notesFlights.add(next)
+    next.done = runDrain(next)
+  }
+}
+
+function newFlight(capability: DrainStep): Flight {
   pending.delete(capability)
-  const next: Flight = { capability, controller: new AbortController() }
-  flight = next
-  next.done = runDrain(next)
+  return { capability, controller: new AbortController(), drafts: new Set() }
+}
+
+/** Whether a step can start in the shared flight, where one step runs at a time. */
+function canStart(step: DrainStep, agentNotes: boolean): boolean {
+  // Recognition only compares saved voices. During a recording it runs just to let agent notes start.
+  if (pauseCounts.size) return step === 'speakers' && agentNotes && pending.has('summarization')
+  if (step === 'summarization') return !agentNotes && !notesFlights.size
+  // Person facts read finished notes.
+  if (step === 'facts') return !notesFlights.size && !pending.has('summarization')
+  return true
 }
 
 async function runDrain(current: Flight): Promise<void> {
@@ -206,6 +251,12 @@ async function runDrain(current: Flight): Promise<void> {
     else if (!current.controller.signal.aborted) logFailure('processing.drain', `${current.capability} drain failed`, error)
   } finally {
     if (flight === current) flight = null
+    if (notesFlights.delete(current) && recognizedDuringNotes && !stopped) {
+      // Recognition skips a Meeting while its notes are being written.
+      recognizedDuringNotes = false
+      pending.add('speakers')
+    }
+    endDrafts(current)
     startNextFlight()
   }
 }
@@ -215,12 +266,16 @@ function isNotReady(error: unknown): error is Error {
 }
 
 async function recognizeSpeakers(signal: AbortSignal): Promise<void> {
+  if (notesFlights.size) recognizedDuringNotes = true
   try {
     speakersIncomplete = !(await recognizePendingSpeakers(signal))
   } catch (error) {
     // A paused pass is queued again; a failed one repeats on the retry interval.
     speakersIncomplete = !signal.aborted
     throw error
+  } finally {
+    // The end of the pass, because filling a name also marks its Meeting as changed.
+    if (!signal.aborted) recognizedAt = new Date().toISOString()
   }
 }
 
@@ -245,7 +300,21 @@ async function extractPersonFacts(signal: AbortSignal): Promise<void> {
 
 async function drainCapability(current: Flight, capability: ManagedRuntimeCapability) {
   const drain = (env: NodeJS.ProcessEnv) => requestCommand('processing.drain', { capability }, env, current.controller.signal)
+  if (notesFlights.has(current)) {
+    return usingNotesAgent((env) => requestDrainWithDrafts({ capability, readyBefore: recognizedAt || undefined }, (draft) => publishDraft(current, draft), env, current.controller.signal))
+  }
   if (capability === 'summarization') return usingSummaryRuntime(drain)
   const capabilities = capability === 'diarization' ? [] : [capability]
   return managedRuntime.using(capabilities, () => drain({}))
+}
+
+function publishDraft(current: Flight, draft: NotesDraft): void {
+  if (draft.ended) current.drafts.delete(draft.meetingId)
+  else current.drafts.add(draft.meetingId)
+  for (const listener of draftObservers) listener(draft)
+}
+
+/** A canceled or crashed drain cannot report the end of its draft. */
+function endDrafts(current: Flight): void {
+  for (const meetingId of [...current.drafts]) publishDraft(current, { meetingId, text: '', ended: true })
 }

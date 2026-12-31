@@ -85,6 +85,20 @@
   font-size: var(--font-size-small);
 }
 
+/* A label, not a warning: a draft is a normal step on the way to the checked notes. */
+.notes-draft-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  padding-block-end: var(--space-5);
+  border-block-end: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-small);
+}
+.notes-draft-label strong { color: var(--color-text); }
+
 /* The tab row is its own fixed row, so it never scrolls away from the pane. */
 .app-tabs { display: flex; gap: var(--space-5); padding: 0 var(--space-8); border-block-end: 1px solid var(--color-border); }
 

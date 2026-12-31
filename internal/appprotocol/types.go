@@ -91,6 +91,19 @@ type ProcessingPendingResponse struct {
 	Capabilities []meetingprocessing.Capability `json:"capabilities"`
 }
 
+// NotesDraftEvent is one line of a summarization drain. Each line holds the whole draft so far.
+type NotesDraftEvent struct {
+	Draft NotesDraft `json:"draft"`
+}
+
+// NotesDraft is unchecked notes text for the screen only. Ended means the draft is over, because
+// the checked notes are saved or because it failed.
+type NotesDraft struct {
+	MeetingID string `json:"meetingId"`
+	Text      string `json:"text"`
+	Ended     bool   `json:"ended"`
+}
+
 type ProcessingDrainResponse struct {
 	Capability meetingprocessing.Capability `json:"capability"`
 	Attempted  int                          `json:"attempted"`

@@ -18,6 +18,10 @@ type Service struct {
 	RunDiarization func(context.Context, string) ([]diarize.WindowReport, error)
 	Notes          NotesGenerator
 	Clock          func() time.Time
+	// OnDraft, when set, turns on draft notes. Calls for one Meeting never overlap.
+	OnDraft func(DraftUpdate)
+	// ReadyBefore is passed to every claim of a drain; see db.ClaimFilter.
+	ReadyBefore time.Time
 }
 
 type appleSpeechTranscriber struct{}

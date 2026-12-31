@@ -12,6 +12,13 @@ export async function usingSummaryRuntime<T>(work: Work<T>, requireReady = false
   return managedRuntime.using(['summarization'], () => work({}))
 }
 
+/** For notes that run during a recording: never Local AI, also when the choice changed a moment ago. */
+export async function usingNotesAgent<T>(work: Work<T>): Promise<T> {
+  const config = (await requestCommand('config.show', {})).ai
+  if (config.provider === LOCAL_BACKEND) throw Object.assign(new Error('Notes now use Local AI'), { code: 'CAPABILITY_NOT_READY' })
+  return work({})
+}
+
 function assertLocalRuntimeReady(): void {
   const runtime = managedRuntime.status()
   if (runtime.activity !== 'idle' || runtime.operation !== 'ready') {

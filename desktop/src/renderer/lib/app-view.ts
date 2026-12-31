@@ -26,6 +26,8 @@ export type AppView = {
   selectedMeetingLoading: boolean
   selectedMeetingError: string | null
   transcript: string
+  /** Unchecked draft notes of the open Meeting, while Gappd checks the real ones; empty without one. */
+  notesDraft: string
   devices: Device[]
   device: string
   recording: RecordingState

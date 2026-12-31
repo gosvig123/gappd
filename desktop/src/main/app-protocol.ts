@@ -8,6 +8,7 @@ import {
   type AppStreamEvent,
   type AppStreamID,
 } from '../shared/generated/app-protocol'
+import type { NotesDraft, NotesDraftEvent } from '../shared/generated/contracts'
 import { RECORDING_PROTOCOL_EVENT_TYPES } from '../shared/generated/protocol'
 import { missingRuntimeAssetMessage } from './binaries'
 import { childEnv, resolveCaptureApp, resolveCaptureBinary, resolveDiarizationModels, resolveDiarizerBinary, resolveFfmpegBinary, resolveGappdBinary, resolveSpeechTranscriberBinary, resolveVideoHelperBinary } from './native-runtime'
@@ -19,12 +20,33 @@ type StreamHandlers<ID extends AppStreamID> = {
 }
 
 type CommandEnv = NodeJS.ProcessEnv
+type TakeLine = (line: string) => boolean
 
 const PROCESSING_TIMING_MARKER = '● Timing '
 
 export async function requestCommand<ID extends AppRequestID>(id: ID, input: AppCommandInput[ID], env: CommandEnv = {}, signal?: AbortSignal): Promise<AppCommandOutput[ID]> {
   const output = await runCommand(id, commandArgs(id, input), env, signal)
   return parseCommandOutput(id, output)
+}
+
+// The backend writes each draft update as one compact line before the indented result.
+const NOTES_DRAFT_LINE = '{"draft":'
+
+/** A line that is not a draft stays in the output, where the result parser reports it. */
+function parseDraftLine(line: string): NotesDraft | null {
+  if (!line.startsWith(NOTES_DRAFT_LINE)) return null
+  try { return (JSON.parse(line) as NotesDraftEvent).draft } catch { return null }
+}
+
+/** Runs a drain and reports the draft notes it writes on the way to its result. */
+export async function requestDrainWithDrafts(input: AppCommandInput['processing.drain'], onDraft: (draft: NotesDraft) => void, env: CommandEnv = {}, signal?: AbortSignal): Promise<AppCommandOutput['processing.drain']> {
+  const onLine = (line: string) => {
+    const draft = parseDraftLine(line)
+    if (draft && !signal?.aborted) onDraft(draft)
+    return Boolean(draft)
+  }
+  const id = 'processing.drain'
+  return parseCommandOutput(id, await runCommand(id, commandArgs(id, { ...input, drafts: true }), env, signal, onLine))
 }
 
 export function streamCommand<ID extends AppStreamID>(id: ID, input: AppCommandInput[ID], handlers: StreamHandlers<ID>, env: CommandEnv = {}): ReturnType<typeof spawn> {
@@ -41,10 +63,10 @@ function commandArgs<ID extends keyof AppCommandInput>(id: ID, input: AppCommand
   return APP_COMMANDS[id].args(input as never)
 }
 
-function runCommand<ID extends AppRequestID>(id: ID, args: string[], env: CommandEnv, signal?: AbortSignal): Promise<string> {
+function runCommand<ID extends AppRequestID>(id: ID, args: string[], env: CommandEnv, signal?: AbortSignal, takeLine?: TakeLine): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(resolveGappdBinary(), args, { env: commandEnvFor(id, env), signal, stdio: ['ignore', 'pipe', 'pipe'] })
-    collectCommandOutput(id, child, resolve, reject, signal)
+    collectCommandOutput(id, child, resolve, reject, signal, takeLine)
   })
 }
 
@@ -63,13 +85,16 @@ function parseCommandOutput<ID extends AppRequestID>(id: ID, output: string): Ap
   }
 }
 
-function collectCommandOutput(id: AppRequestID, child: ReturnType<typeof spawn>, resolve: (stdout: string) => void, reject: (error: Error) => void, signal?: AbortSignal): void {
+function collectCommandOutput(id: AppRequestID, child: ReturnType<typeof spawn>, resolve: (stdout: string) => void, reject: (error: Error) => void, signal?: AbortSignal, takeLine?: TakeLine): void {
   let stdout = ''
   let stderr = ''
   let processError: Error | undefined
   child.stdout?.setEncoding('utf8')
   child.stderr?.setEncoding('utf8')
-  child.stdout?.on('data', (chunk) => { stdout += chunk.toString() })
+  child.stdout?.on('data', (chunk) => {
+    stdout += chunk.toString()
+    if (takeLine) stdout = withoutTakenLines(stdout, takeLine)
+  })
   child.stderr?.on('data', (chunk) => { stderr += chunk.toString() })
   child.once('error', (error) => { processError = spawnError(error); if (!signal?.aborted) reject(processError) })
   child.once('close', (code) => {
@@ -78,6 +103,13 @@ function collectCommandOutput(id: AppRequestID, child: ReturnType<typeof spawn>,
     if (stderr.trim()) console.warn(stderr.trim())
     resolve(stdout)
   })
+}
+
+/** Hands each leading complete line to takeLine and returns the rest, from the first line it does not take. */
+export function withoutTakenLines(output: string, takeLine: TakeLine): string {
+  let rest = output
+  for (let end = rest.indexOf('\n'); end >= 0 && takeLine(rest.slice(0, end)); end = rest.indexOf('\n')) rest = rest.slice(end + 1)
+  return rest
 }
 
 // An Error report keeps a code but never the message, so known backend failures carry fixed codes.

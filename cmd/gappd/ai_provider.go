@@ -48,5 +48,9 @@ func resolveAgentSelection(settings config.AI) (ai.AgentSelection, error) {
 		name := ai.AgentName(settings.Provider)
 		return ai.AgentSelection{}, fmt.Errorf("read installed %s model catalog: %w; update %s or open Settings", name, err, name)
 	}
-	return ai.ResolveAgentSelection(settings.Provider, catalog, settings.AgentModel, settings.AgentReasoningEffort)
+	selection, err := ai.ResolveAgentSelection(settings.Provider, catalog, settings.AgentModel, settings.AgentReasoningEffort)
+	if err != nil {
+		return ai.AgentSelection{}, err
+	}
+	return ai.WithDraftEffort(catalog, selection), nil
 }

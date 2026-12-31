@@ -27,7 +27,7 @@ var claudeModels = []AgentModel{
 
 var (
 	claudeEffortPattern = regexp.MustCompile(`--effort <level>\s+Effort level[^(]*\(([a-z, ]+)\)`)
-	claudeFlags         = []string{"--print", "--output-format", "--json-schema", "--system-prompt", "--tools", "--no-session-persistence", "--safe-mode", "--strict-mcp-config"}
+	claudeFlags         = []string{"--print", "--output-format", "--json-schema", "--system-prompt", "--tools", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--verbose", "--include-partial-messages"}
 )
 
 // claudeCodeAgent runs `claude -p` with no tools and with every user
@@ -109,13 +109,7 @@ func (claudeCodeAgent) complete(ctx context.Context, c cli, selection AgentSelec
 		return nil, err
 	}
 	defer cleanup()
-	args := []string{"--print", "--output-format", "json", "--tools", "", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--system-prompt", req.System}
-	if selection.Model != "" {
-		args = append(args, "--model", selection.Model)
-	}
-	if selection.Effort != "" {
-		args = append(args, "--effort", selection.Effort)
-	}
+	args := claudeArgs("json", selection, req.System)
 	if len(schema) > 0 {
 		args = append(args, "--json-schema", string(schema))
 	}
@@ -134,6 +128,17 @@ func (claudeCodeAgent) complete(ctx context.Context, c cli, selection AgentSelec
 		return message.StructuredOutput, nil
 	}
 	return []byte(strings.TrimSpace(message.Result)), nil
+}
+
+func claudeArgs(format string, selection AgentSelection, system string) []string {
+	args := []string{"--print", "--output-format", format, "--tools", "", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--system-prompt", system}
+	if selection.Model != "" {
+		args = append(args, "--model", selection.Model)
+	}
+	if selection.Effort != "" {
+		args = append(args, "--effort", selection.Effort)
+	}
+	return args
 }
 
 type claudeMessage struct {

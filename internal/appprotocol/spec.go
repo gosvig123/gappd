@@ -70,6 +70,10 @@ type AgentModelsResponse struct {
 }
 type ProcessingDrainInput struct {
 	Capability meetingprocessing.Capability `json:"capability"`
+	// Drafts writes NotesDraftEvent lines before the result.
+	Drafts bool `json:"drafts,omitempty"`
+	// ReadyBefore is an RFC 3339 time. The drain skips Meetings whose processing changed after it.
+	ReadyBefore string `json:"readyBefore,omitempty"`
 }
 
 type RecordStartInput struct {
@@ -132,7 +136,7 @@ var Commands = []CommandSpec{
 	{ID: "config.useManagedLocalAI", Mode: CommandModeRequest, Input: typeOf[ConfigUseManagedLocalAIInput](), Output: typeOf[ConfigResponse](), Args: []CommandArg{lit("app"), lit("config"), lit("use-managed-local-ai"), flag("endpoint", "endpoint", false), flag("model", "model", false), flag("temperature", "temperature", true)}},
 	{ID: "config.useAgent", Mode: CommandModeRequest, Input: typeOf[ConfigUseAgentInput](), Output: typeOf[ConfigResponse](), Args: []CommandArg{lit("app"), lit("config"), lit("use-agent"), flag("agent", "agent", false), flag("executable", "executable", false), flag("model", "model", false), flag("reasoning-effort", "reasoningEffort", false)}},
 	{ID: "processing.pending", Mode: CommandModeRequest, Input: typeOf[EmptyInput](), Output: typeOf[ProcessingPendingResponse](), Args: literalArgs("app", "processing", "pending", "--json")},
-	{ID: "processing.drain", Mode: CommandModeRequest, Input: typeOf[ProcessingDrainInput](), Output: typeOf[ProcessingDrainResponse](), Args: []CommandArg{lit("app"), lit("processing"), lit("drain"), flag("capability", "capability", false), lit("--json")}, Env: []string{"GAPPD_DIARIZER_BIN", "GAPPD_DIARIZATION_MODELS"}},
+	{ID: "processing.drain", Mode: CommandModeRequest, Input: typeOf[ProcessingDrainInput](), Output: typeOf[ProcessingDrainResponse](), Event: typeOf[NotesDraftEvent](), Args: []CommandArg{lit("app"), lit("processing"), lit("drain"), flag("capability", "capability", false), flag("drafts", "drafts", true), flag("ready-before", "readyBefore", true), lit("--json")}, Env: []string{"GAPPD_DIARIZER_BIN", "GAPPD_DIARIZATION_MODELS"}},
 	{ID: "record.recoverStale", Mode: CommandModeRequest, Input: typeOf[EmptyInput](), Output: typeOf[RecoverStaleRecordingsResponse](), Args: literalArgs("app", "record", "recover-stale", "--json")},
 	{ID: "record.start", Mode: CommandModeStream, Input: typeOf[RecordStartInput](), Event: typeOf[RecordingEvent](), Args: []CommandArg{lit("app"), lit("record"), lit("start"), flag("title", "title", false), flag("title-source", "titleSource", true), flag("device", "device", false), flag("mode", "mode", false), flag("language", "language", false), flag("speaker-labels-enabled", "speakerLabelsEnabled", true), flag("screen-video-enabled", "screenVideoEnabled", true)}, Env: []string{"GAPPD_CAPTURE_HELPER_PATH"}, Terminal: []recording.EventName{recording.EventCaptured, recording.EventFailed}},
 	{ID: "meetings.voiceTargets", Mode: CommandModeRequest, Input: typeOf[VoiceTargetsInput](), Output: typeOf[VoiceTargetsResponse](), Args: []CommandArg{lit("app"), lit("meetings"), lit("voice-targets"), flag("after", "after", false), lit("--json")}},

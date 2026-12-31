@@ -31,16 +31,16 @@ func (s Service) Drain(ctx context.Context, capability Capability) (DrainResult,
 }
 
 func (s Service) drainClaims(ctx context.Context, store *db.DB, stage db.QueueStage, result *DrainResult) error {
-	attempted := []string{}
+	filter := db.ClaimFilter{ReadyBefore: s.ReadyBefore}
 	for {
-		claim, err := store.ClaimNext(ctx, stage, s.now(), claimTTL, attempted)
+		claim, err := store.ClaimNext(ctx, stage, s.now(), claimTTL, filter)
 		if err != nil {
 			return err
 		}
 		if claim == nil {
 			return nil
 		}
-		attempted = append(attempted, claim.Meeting.ID)
+		filter.Excluded = append(filter.Excluded, claim.Meeting.ID)
 		result.Attempted++
 		if err := s.runClaim(ctx, store, claim, result); err != nil {
 			return err
@@ -146,7 +146,12 @@ func (s Service) summarizeClaim(ctx context.Context, lifecycle meetinglifecycle.
 	if err != nil {
 		return err
 	}
-	extraction, summary, err := s.notes().RunWithOptions(ctx, input, notesOptions(&claim.Meeting))
+	options := notesOptions(&claim.Meeting)
+	draft := s.startDraft(ctx, claim.Meeting.ID, input, options)
+	// The draft ends after the commit, so a view that then reads the Meeting finds the checked notes.
+	defer draft.end()
+	extraction, summary, err := s.notes().RunWithOptions(ctx, input, options)
+	draft.cancel()
 	if err != nil {
 		return err
 	}
