@@ -57,6 +57,8 @@ type AgentModel struct {
 	IsDefault        bool
 	// ContextTokens is the model's context window, or 0 when the catalog does not say.
 	ContextTokens int
+	// ResolvedID is the exact model behind an alias, when the agent tells it.
+	ResolvedID string
 }
 
 // AgentCatalog is the installed agent's model catalog and the pair Gappd uses
@@ -199,13 +201,41 @@ func ResolveAgentSelection(id string, catalog AgentCatalog, chosenModel, chosenE
 	return AgentSelection{Model: model, Effort: effort, ContextTokens: selected.ContextTokens}, nil
 }
 
+// findAgentModel finds a model by its listed ID, else by the exact model that a
+// listed alias runs now.
 func findAgentModel(models []AgentModel, id string) *AgentModel {
 	for index := range models {
 		if models[index].ID == id {
 			return &models[index]
 		}
 	}
+	for index := range models {
+		if resolved := models[index].ResolvedID; resolved != "" && withoutVariant(resolved) == withoutVariant(id) {
+			return &models[index]
+		}
+	}
 	return nil
+}
+
+// withoutVariant drops a suffix such as "[1m]", which names a context size of
+// the same model.
+func withoutVariant(id string) string {
+	name, _, _ := strings.Cut(id, "[")
+	return name
+}
+
+// WithSavedModel adds the saved name to a catalog that lists the same model
+// under another name, so the app can show it as available.
+func (c AgentCatalog) WithSavedModel(saved string) AgentCatalog {
+	saved = strings.TrimSpace(saved)
+	listed := findAgentModel(c.Models, saved)
+	if saved == "" || listed == nil || listed.ID == saved {
+		return c
+	}
+	named := *listed
+	named.ID, named.DisplayName, named.IsDefault = saved, saved, false
+	c.Models = append(slices.Clone(c.Models), named)
+	return c
 }
 
 // AgentName is the display name of an agent provider, such as "Claude Code".

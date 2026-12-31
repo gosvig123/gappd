@@ -31,7 +31,7 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const details = useRef<HTMLDivElement>(null)
-  const focusDefault = useRef(false)
+  const focusSelected = useRef(false)
   const found = useAgentInstalls(true)
   const agent = choice === LOCAL ? null : choice
   const install = agent ? installFor(found.installs, agent) : null
@@ -44,11 +44,11 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
       .finally(() => setLoading(false))
   }, [])
 
-  // "Use the default" removes its own button, so focus moves to the Default row after the save.
+  // A notice's button goes away with its notice, so focus moves to the selected model after the save.
   useEffect(() => {
-    if (busy || !focusDefault.current) return
-    focusDefault.current = false
-    details.current?.querySelector<HTMLButtonElement>('.notes-model')?.focus()
+    if (busy || !focusSelected.current) return
+    focusSelected.current = false
+    details.current?.querySelector<HTMLButtonElement>('.notes-model.selected')?.focus()
   }, [busy])
 
   const saved = status?.provider === choice ? { model: status.agentModel, effort: status.agentReasoningEffort } : FOLLOW_DEFAULT
@@ -71,8 +71,12 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
   }
   const followDefault = () => {
     setModel(''); setEffort('')
-    focusDefault.current = true
+    focusSelected.current = true
     void save(FOLLOW_DEFAULT)
+  }
+  const switchInstall = () => {
+    focusSelected.current = true
+    void save()
   }
   const cancel = () => {
     if (status) choose(status.provider)
@@ -114,7 +118,7 @@ export function NotesProviderPanel({ runtime, onRepair }: Props) {
       {missing.length && !found.checking ? <p className="notes-footnote">Gappd also works with {nameList(missing)}. Install one and Gappd finds it here. <button type="button" className="notes-link" onClick={found.recheck}>Check again</button></p> : null}
       {agent
         ? <AgentDetails rootRef={details} info={agentInfo(agent)} found={found} install={install} catalog={catalog} status={status} model={model} effort={effort} saved={saved} disabled={busy}
-            onModelChange={(value) => { setModel(value); setEffort(defaultEffortForModel(catalog.catalog, value)) }} onEffortChange={setEffort} onFollowDefault={followDefault} onUseInstall={() => void save()} />
+            onModelChange={(value) => { setModel(value); setEffort(defaultEffortForModel(catalog.catalog, value)) }} onEffortChange={setEffort} onFollowDefault={followDefault} onUseInstall={switchInstall} />
         : <LocalDetails runtime={runtime} inUse={status?.provider === LOCAL} onRepair={onRepair} />}
       {error ? <div className="status-note danger" role="alert">{error}</div> : null}
       {pending ? (
@@ -205,6 +209,7 @@ function AgentDetails({ rootRef, info, found, install, catalog, status, model, e
       {unavailable ? <div className="status-note danger">{unavailable}</div> : null}
       {retired ? <Problem text={`${info.name} on this Mac does not offer your saved model ${model}, so notes are waiting. Use the default (now ${defaultModelSummary(catalog.catalog)}) or choose another model.`} action="Use the default" disabled={disabled} onAction={onFollowDefault} /> : null}
       <AgentModelPicker catalog={catalog.catalog} model={model} effort={effort} savedModel={saved.model} savedEffort={saved.effort} disabled={disabled} onModelChange={onModelChange} onEffortChange={onEffortChange} />
+      {model && model !== catalog.catalog.defaultModel ? <p className="notes-footnote">Default is picked for speed. Some other models can take several minutes longer per meeting.</p> : null}
       <p className="notes-footnote">Applies to every Gappd AI task that uses {info.name}. <button type="button" className="notes-link" onClick={catalog.refresh}>Refresh models</button></p>
     </div>
   )

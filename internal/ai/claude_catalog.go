@@ -87,7 +87,7 @@ func convertClaudeModels(listed []claudeListedModel) []AgentModel {
 		if entry.Value == "" || entry.Value == claudeDefaultValue {
 			continue
 		}
-		model := AgentModel{ID: entry.Value, DisplayName: entry.DisplayName, ReasoningEfforts: entry.Efforts}
+		model := AgentModel{ID: entry.Value, ResolvedID: entry.ResolvedModel, DisplayName: entry.DisplayName, ReasoningEfforts: entry.Efforts}
 		if model.DisplayName == "" {
 			model.DisplayName = model.ID
 		}

@@ -70,6 +70,15 @@ func TestUseCodexCommandRefusesAPickedFormerDefaultThatIsGone(t *testing.T) {
 	}
 }
 
+func TestSwitchingInstallsKeepsAnAcceptedFormerDefaultUnmarked(t *testing.T) {
+	former := ai.AgentSelection{Model: "gpt-5.6-terra", Effort: "medium"}
+	cfg := config.Config{AI: config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/old/codex", AgentModel: former.Model, AgentReasoningEffort: former.Effort}}
+	applyAgent(&cfg, config.ProviderCodexExec, "/new/codex", former)
+	if cfg.AI.AgentModelChosen || cfg.AI.AgentExecutable != "/new/codex" {
+		t.Fatalf("AI config = %+v, want a new install and no new choice", cfg.AI)
+	}
+}
+
 func TestApplyCodexPreservesLocalSettings(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	cfg, err := config.Load()

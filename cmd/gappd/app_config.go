@@ -133,6 +133,9 @@ func appConfigAgentModelsCmd() *cobra.Command {
 				name := ai.AgentName(agent)
 				return fmt.Errorf("read installed %s model catalog: %w; update %s or open Settings", name, err, name)
 			}
+			if cfg.AI.Provider == agent {
+				catalog = catalog.WithSavedModel(cfg.AI.AgentModel)
+			}
 			return writeJSON(agentModelsFor(catalog))
 		},
 	}
@@ -228,11 +231,15 @@ func appConfigUseAgentCmd() *cobra.Command {
 }
 
 func applyAgent(cfg *config.Config, agent, executable string, selection ai.AgentSelection) {
+	// Saving the same model again, for example to switch installs, is not a new choice.
+	same := cfg.AI.Provider == agent && cfg.AI.AgentModel == selection.Model && cfg.AI.AgentReasoningEffort == selection.Effort
+	if !same {
+		cfg.AI.AgentModelChosen = ai.IsFormerDefault(agent, selection.Model, selection.Effort)
+	}
 	cfg.AI.Provider = agent
 	cfg.AI.AgentExecutable = strings.TrimSpace(executable)
 	cfg.AI.AgentModel = selection.Model
 	cfg.AI.AgentReasoningEffort = selection.Effort
-	cfg.AI.AgentModelChosen = ai.IsFormerDefault(agent, selection.Model, selection.Effort)
 }
 
 func loadAppConfig() (config.Config, error) {

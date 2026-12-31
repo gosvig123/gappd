@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/gappd-dev/gappd/internal/config"
 )
 
 func modelIDs(catalog AgentCatalog) []string {
@@ -67,5 +69,29 @@ func TestClaudeCatalogFallsBackToAliasesWithoutAList(t *testing.T) {
 				t.Fatalf("default = %s/%s", catalog.DefaultModel, catalog.DefaultReasoningEffort)
 			}
 		})
+	}
+}
+
+// Claude Code lists a model by its alias while the alias points to it, and by its ID otherwise.
+func TestSavedClaudeIDStaysAvailableWhenListedByItsAlias(t *testing.T) {
+	models := convertClaudeModels([]claudeListedModel{
+		{Value: "opus", ResolvedModel: "claude-opus-98", Efforts: []string{"high"}},
+		{Value: "sonnet", ResolvedModel: "claude-sonnet-98", Efforts: []string{"high"}},
+	})
+	catalog := newAgentCatalog(models, claudeDefaultHint)
+	for _, saved := range []string{"claude-opus-98", "claude-opus-98[1m]"} {
+		selection, err := ResolveAgentSelection(config.ProviderClaudeCode, catalog, saved, "high")
+		if err != nil || selection.Model != saved {
+			t.Fatalf("%s = %+v, %v", saved, selection, err)
+		}
+		if got, want := modelIDs(catalog.WithSavedModel(saved)), []string{"opus", "sonnet", saved}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("models for Settings = %v, want %v", got, want)
+		}
+	}
+	if selection, err := ResolveAgentSelection(config.ProviderClaudeCode, catalog, "claude-opus-97", "high"); err == nil {
+		t.Fatalf("an older version was replaced: %+v", selection)
+	}
+	if got := catalog.WithSavedModel("claude-opus-97"); len(got.Models) != 2 {
+		t.Fatalf("a retired model is shown as available: %v", modelIDs(got))
 	}
 }
