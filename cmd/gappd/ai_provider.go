@@ -56,5 +56,5 @@ func agentProviderFrom(settings config.AI, catalog ai.AgentCatalog) (*ai.AgentPr
 	if err != nil {
 		return nil, err
 	}
-	return ai.NewAgentProvider(settings.Provider, settings.AgentExecutable, selection)
+	return ai.NewAgentProvider(settings.Provider, settings.AgentExecutable, ai.WithDraftEffort(catalog, selection))
 }

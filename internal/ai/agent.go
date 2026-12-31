@@ -29,6 +29,8 @@ type agent interface {
 	catalog(ctx context.Context, c cli) (AgentCatalog, error)
 	// complete returns the final answer. A non-empty schema asks for JSON that matches it.
 	complete(ctx context.Context, c cli, selection AgentSelection, req CompletionRequest, schema json.RawMessage) ([]byte, error)
+	// streamText reports the answer so far each time the model adds text to it.
+	streamText(ctx context.Context, c cli, selection AgentSelection, req CompletionRequest, onText func(string)) error
 }
 
 // agentIDs lists the supported agents in the order the app shows them.
@@ -73,6 +75,8 @@ type AgentCatalog struct {
 type AgentSelection struct {
 	Model  string
 	Effort string
+	// DraftEffort is the effort for draft notes; empty means Effort. See WithDraftEffort.
+	DraftEffort string
 	// ContextTokens comes from the catalog and sizes transcript chunks; 0 when unknown.
 	ContextTokens int
 }

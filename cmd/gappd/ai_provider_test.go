@@ -24,6 +24,18 @@ func TestNewAIProviderBuildsCodexExec(t *testing.T) {
 	}
 }
 
+func TestDefaultModelKeepsItsQuickDraftEffort(t *testing.T) {
+	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "low", "medium")
+	provider, err := newAIProvider(config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := provider.(*ai.AgentProvider).Selection()
+	if selection != (ai.AgentSelection{Model: "fake-1-alder", Effort: "medium", DraftEffort: "low"}) {
+		t.Fatalf("selection = %+v", selection)
+	}
+}
+
 func TestNewAIProviderRejectsUnavailableSavedModel(t *testing.T) {
 	stubCodexCatalog(t, "fake-1-alder", "fake-1-alder", "medium", "medium")
 	settings := config.AI{Provider: config.ProviderCodexExec, AgentExecutable: "/opt/codex", AgentModel: "fake-0-retired"}

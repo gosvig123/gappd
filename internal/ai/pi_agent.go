@@ -14,7 +14,7 @@ import (
 
 var (
 	piThinkingPattern = regexp.MustCompile(`--thinking <level>\s+Set thinking level:\s*([a-z, ]+)`)
-	piFlags           = []string{"--print", "--no-session", "--no-tools", "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes", "--offline", "--system-prompt", "--list-models"}
+	piFlags           = []string{"--print", "--mode", "--no-session", "--no-tools", "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes", "--offline", "--system-prompt", "--list-models"}
 )
 
 // piAgent runs `pi -p` with the user's Pi extensions, so extension model
@@ -186,14 +186,7 @@ func (piAgent) complete(ctx context.Context, c cli, selection AgentSelection, re
 	if len(schema) > 0 {
 		system += "\n\nReply with one JSON value only: no prose and no code fences. It must match this JSON Schema:\n" + string(schema)
 	}
-	args := []string{"--print", "--no-session", "--no-tools", "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes", "--offline", "--system-prompt", system}
-	if selection.Model != "" {
-		args = append(args, "--model", selection.Model)
-	}
-	if selection.Effort != "" {
-		args = append(args, "--thinking", selection.Effort)
-	}
-	stdout, stderr, err := c.run(ctx, cwd, args, req.User)
+	stdout, stderr, err := c.run(ctx, cwd, piArgs(selection, system), req.User)
 	if err != nil {
 		return nil, fmt.Errorf("%w%s", err, errorDetail(stderr, stdout))
 	}
@@ -201,6 +194,17 @@ func (piAgent) complete(ctx context.Context, c cli, selection AgentSelection, re
 		return jsonFromText(stdout), nil
 	}
 	return bytes.TrimSpace(stdout), nil
+}
+
+func piArgs(selection AgentSelection, system string) []string {
+	args := []string{"--print", "--no-session", "--no-tools", "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes", "--offline", "--system-prompt", system}
+	if selection.Model != "" {
+		args = append(args, "--model", selection.Model)
+	}
+	if selection.Effort != "" {
+		args = append(args, "--thinking", selection.Effort)
+	}
+	return args
 }
 
 // jsonFromText returns the JSON value in a reply that may wrap it in a code

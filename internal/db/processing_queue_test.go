@@ -12,11 +12,11 @@ func TestClaimExclusiveExpiryAndStaleToken(t *testing.T) {
 	defer store.Close()
 	meeting := queueMeeting(t, store, "oldest", "2026-01-01T00:00:00Z")
 	now := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
-	first, err := store.ClaimNext(context.Background(), QueueStageTranscription, now, time.Minute, nil)
+	first, err := store.ClaimNext(context.Background(), QueueStageTranscription, now, time.Minute, ClaimFilter{})
 	if err != nil || first == nil {
 		t.Fatalf("first claim = %#v, %v", first, err)
 	}
-	second, err := store.ClaimNext(context.Background(), QueueStageTranscription, now, time.Minute, nil)
+	second, err := store.ClaimNext(context.Background(), QueueStageTranscription, now, time.Minute, ClaimFilter{})
 	if err != nil || second != nil {
 		t.Fatalf("concurrent claim = %#v, %v", second, err)
 	}
@@ -26,7 +26,7 @@ func TestClaimExclusiveExpiryAndStaleToken(t *testing.T) {
 	if ok, err := store.RenewClaim(context.Background(), meeting.ID, first.Token, now.Add(30*time.Second), time.Minute); err != nil || !ok {
 		t.Fatalf("renewal = %v, %v", ok, err)
 	}
-	expired, err := store.ClaimNext(context.Background(), QueueStageTranscription, now.Add(2*time.Minute), time.Minute, nil)
+	expired, err := store.ClaimNext(context.Background(), QueueStageTranscription, now.Add(2*time.Minute), time.Minute, ClaimFilter{})
 	if err != nil || expired == nil || expired.Token == first.Token {
 		t.Fatalf("expired claim = %#v, %v", expired, err)
 	}
@@ -50,7 +50,7 @@ func TestClaimQueuesStaleSummaryWithoutClearingIt(t *testing.T) {
 	meeting := queueMeeting(t, store, "stale-summary", "2026-01-01T00:00:00Z")
 	_, _ = store.Conn.Exec(`UPDATE meetings SET transcript='new',transcript_revision=2,summary='visible',
 		summary_transcript_revision=1,extraction_json='{}',diarization_state=? WHERE id=?`, DiarizationStateCompleted, meeting.ID)
-	claim, err := store.ClaimNext(context.Background(), QueueStageSummarization, time.Now(), time.Minute, nil)
+	claim, err := store.ClaimNext(context.Background(), QueueStageSummarization, time.Now(), time.Minute, ClaimFilter{})
 	if err != nil || claim == nil || claim.Meeting.Summary == nil || *claim.Meeting.Summary != "visible" {
 		t.Fatalf("stale summary claim = %#v, %v", claim, err)
 	}
@@ -79,7 +79,7 @@ func TestPendingStagesHonorsClaimExpiry(t *testing.T) {
 	defer store.Close()
 	now := time.Now()
 	queueMeeting(t, store, "claimed", "2026-01-01T00:00:00Z")
-	if _, err := store.ClaimNext(context.Background(), QueueStageTranscription, now, time.Minute, nil); err != nil {
+	if _, err := store.ClaimNext(context.Background(), QueueStageTranscription, now, time.Minute, ClaimFilter{}); err != nil {
 		t.Fatal(err)
 	}
 	active, _ := store.PendingStages(context.Background(), now, time.Minute)
@@ -98,20 +98,45 @@ func TestClaimRecoversStaleUnclaimedProcessing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim, err := store.ClaimNext(context.Background(), QueueStageTranscription, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), time.Minute, nil)
+	claim, err := store.ClaimNext(context.Background(), QueueStageTranscription, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), time.Minute, ClaimFilter{})
 	if err != nil || claim == nil || claim.Meeting.ID != meeting.ID {
 		t.Fatalf("recovered claim = %#v, %v", claim, err)
 	}
 }
 
-func TestClaimUsesOldestEligibleMeeting(t *testing.T) {
+func TestClaimUsesNewestEligibleMeeting(t *testing.T) {
 	store := openTestDB(t)
 	defer store.Close()
 	queueMeeting(t, store, "new", "2026-01-02T00:00:00Z")
 	queueMeeting(t, store, "old", "2026-01-01T00:00:00Z")
-	claim, err := store.ClaimNext(context.Background(), QueueStageTranscription, time.Now(), time.Minute, nil)
-	if err != nil || claim.Meeting.ID != "old" {
+	claim, err := store.ClaimNext(context.Background(), QueueStageTranscription, time.Now(), time.Minute, ClaimFilter{})
+	if err != nil || claim.Meeting.ID != "new" {
 		t.Fatalf("claim = %#v, %v", claim, err)
+	}
+	next, err := store.ClaimNext(context.Background(), QueueStageTranscription, time.Now(), time.Minute, ClaimFilter{})
+	if err != nil || next.Meeting.ID != "old" {
+		t.Fatalf("next claim = %#v, %v", next, err)
+	}
+}
+
+func TestClaimReadyBeforeLeavesOutLaterChanges(t *testing.T) {
+	cutoff := time.Date(2026, 1, 2, 10, 0, 5, 200_000_000, time.UTC)
+	for changed, want := range map[string]bool{
+		"2026-01-02T10:00:05.200000000Z": true,
+		"2026-01-02T10:00:05Z":           true,
+		"2026-01-02T10:00:05.200000001Z": false,
+		"2026-01-02T10:00:06Z":           false,
+	} {
+		store := openTestDB(t)
+		defer store.Close()
+		meeting := queueMeeting(t, store, "ready", "2026-01-01T00:00:00Z")
+		if _, err := store.Conn.Exec(`UPDATE meetings SET processing_status_updated_at=? WHERE id=?`, changed, meeting.ID); err != nil {
+			t.Fatal(err)
+		}
+		claim, err := store.ClaimNext(context.Background(), QueueStageTranscription, cutoff.Add(time.Minute), time.Minute, ClaimFilter{ReadyBefore: cutoff})
+		if err != nil || (claim != nil) != want {
+			t.Errorf("changed at %s: claim = %v, %v", changed, claim != nil, err)
+		}
 	}
 }
 
@@ -119,7 +144,7 @@ func TestCommitClaimTranscriptIsAtomicAndTokenChecked(t *testing.T) {
 	store := openTestDB(t)
 	defer store.Close()
 	meeting := queueMeeting(t, store, "atomic", "2026-01-01T00:00:00Z")
-	claim, _ := store.ClaimNext(context.Background(), QueueStageTranscription, time.Now(), time.Minute, nil)
+	claim, _ := store.ClaimNext(context.Background(), QueueStageTranscription, time.Now(), time.Minute, ClaimFilter{})
 	segments := []Segment{{ID: "segment", MeetingID: meeting.ID, Text: "hello", End: 1}}
 	transcript := "hello"
 	claim.Meeting.Transcript = &transcript

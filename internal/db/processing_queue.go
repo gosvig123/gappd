@@ -25,6 +25,16 @@ type ProcessingClaim struct {
 	ExpiresAt time.Time
 }
 
+// ClaimFilter narrows which Meetings a drain may claim.
+type ClaimFilter struct {
+	// Excluded are Meetings this drain already tried.
+	Excluded []string
+	// ReadyBefore, when set, leaves out Meetings whose processing changed after it. Notes that run
+	// beside the other steps use it, so a Meeting that just became ready waits for speaker
+	// recognition, which skips a claimed Meeting.
+	ReadyBefore time.Time
+}
+
 // ProcessingArtifactsCurrentSQL reports whether the summary and extraction match the current transcript revision.
 func ProcessingArtifactsCurrentSQL(transcriptExpr, revisionExpr string) string {
 	return processingArtifactPresentSQL(transcriptExpr) + ` AND NOT (` + processingArtifactsStaleSQL(revisionExpr) + `)`
@@ -38,13 +48,13 @@ func processingArtifactsStaleSQL(revisionExpr string) string {
 	return `NULLIF(trim(summary),'') IS NULL OR NULLIF(trim(extraction_json),'') IS NULL OR summary_transcript_revision<>` + revisionExpr
 }
 
-func (d *DB) ClaimNext(ctx context.Context, stage QueueStage, now time.Time, ttl time.Duration, excluded []string) (*ProcessingClaim, error) {
+func (d *DB) ClaimNext(ctx context.Context, stage QueueStage, now time.Time, ttl time.Duration, filter ClaimFilter) (*ProcessingClaim, error) {
 	token, err := newID()
 	if err != nil {
 		return nil, err
 	}
 	expires := now.UTC().Add(ttl)
-	query, args := claimStatement(stage, token, now.UTC(), expires, excluded)
+	query, args := claimStatement(stage, token, now.UTC(), expires, filter)
 	meeting, err := scanClaimRow(d.Conn.QueryRowContext(ctx, query, args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -59,7 +69,7 @@ func (d *DB) PendingStages(ctx context.Context, now time.Time, ttl time.Duration
 	stages := []QueueStage{QueueStageTranscription, QueueStageDiarization, QueueStageSummarization}
 	pending := make([]QueueStage, 0, len(stages))
 	for _, stage := range stages {
-		query, args := claimableMeetingQuery(stage, now, ttl, nil)
+		query, args := claimableMeetingQuery(stage, now, ttl, ClaimFilter{})
 		var exists bool
 		if err := d.Conn.QueryRowContext(ctx, `SELECT EXISTS(`+query+`)`, args...).Scan(&exists); err != nil {
 			return nil, fmt.Errorf("check pending %s processing: %w", stage, err)
@@ -71,8 +81,8 @@ func (d *DB) PendingStages(ctx context.Context, now time.Time, ttl time.Duration
 	return pending, nil
 }
 
-func claimStatement(stage QueueStage, token string, now, expires time.Time, excluded []string) (string, []any) {
-	subquery, queryArgs := claimableMeetingQuery(stage, now, expires.Sub(now), excluded)
+func claimStatement(stage QueueStage, token string, now, expires time.Time, filter ClaimFilter) (string, []any) {
+	subquery, queryArgs := claimableMeetingQuery(stage, now, expires.Sub(now), filter)
 	args := []any{token, stamp(expires), ProcessingStatusProcessing, stamp(now)}
 	args = append(args, queryArgs...)
 	query := `UPDATE meetings SET processing_claim_token=?, processing_claim_expires_at=?, processing_status=?,
@@ -80,7 +90,8 @@ func claimStatement(stage QueueStage, token string, now, expires time.Time, excl
 	return query, args
 }
 
-func claimableMeetingQuery(stage QueueStage, now time.Time, ttl time.Duration, excluded []string) (string, []any) {
+// claimableMeetingQuery picks the newest Meeting first, because that is the one a user waits for.
+func claimableMeetingQuery(stage QueueStage, now time.Time, ttl time.Duration, filter ClaimFilter) (string, []any) {
 	condition, args := stageCondition(stage)
 	staleUnclaimedAt := now.Add(-3 * ttl)
 	query := `SELECT id FROM meetings WHERE capture_status=? AND (` + condition + `) AND
@@ -88,13 +99,18 @@ func claimableMeetingQuery(stage QueueStage, now time.Time, ttl time.Duration, e
 		OR (processing_claim_token IS NOT NULL AND (processing_claim_expires_at IS NULL OR processing_claim_expires_at<=?)))))`
 	args = append([]any{CaptureStatusCaptured}, args...)
 	args = append(args, ProcessingStatusPending, ProcessingStatusProcessing, stamp(staleUnclaimedAt), stamp(now))
-	if len(excluded) > 0 {
-		query += ` AND id NOT IN (` + strings.TrimSuffix(strings.Repeat("?,", len(excluded)), ",") + `)`
-		for _, id := range excluded {
+	if !filter.ReadyBefore.IsZero() {
+		// Some writers save whole seconds. Without the Z, those sort before a fraction of the same second.
+		query += ` AND replace(processing_status_updated_at,'Z','.')<=?`
+		args = append(args, stamp(filter.ReadyBefore))
+	}
+	if len(filter.Excluded) > 0 {
+		query += ` AND id NOT IN (` + strings.TrimSuffix(strings.Repeat("?,", len(filter.Excluded)), ",") + `)`
+		for _, id := range filter.Excluded {
 			args = append(args, id)
 		}
 	}
-	return query + ` ORDER BY started_at ASC, created_at ASC LIMIT 1`, args
+	return query + ` ORDER BY started_at DESC, created_at DESC LIMIT 1`, args
 }
 
 func stageCondition(stage QueueStage) (string, []any) {

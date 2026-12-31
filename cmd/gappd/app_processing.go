@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
@@ -50,36 +52,63 @@ func appProcessingPendingCmd() *cobra.Command {
 
 func appProcessingDrainCmd() *cobra.Command {
 	var capability string
-	var asJSON bool
+	var readyBefore string
+	var asJSON, drafts bool
 	cmd := &cobra.Command{
 		Use: "drain", Short: "Drain one processing capability",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !asJSON {
 				return fmt.Errorf("app processing drain requires --json")
 			}
-			return runProcessingDrain(meetingprocessing.Capability(capability))
+			options := drainOptions{capability: meetingprocessing.Capability(capability), drafts: drafts}
+			if readyBefore != "" {
+				at, err := time.Parse(time.RFC3339Nano, readyBefore)
+				if err != nil {
+					return fmt.Errorf("--ready-before must be an RFC 3339 time: %w", err)
+				}
+				options.readyBefore = at
+			}
+			return runProcessingDrain(options)
 		},
 	}
 	cmd.Flags().StringVar(&capability, "capability", "", "transcription, diarization, or summarization")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output JSON")
+	cmd.Flags().BoolVar(&drafts, "drafts", false, "Write draft notes as JSON lines before the result; does nothing unless an installed agent writes the notes")
+	cmd.Flags().StringVar(&readyBefore, "ready-before", "", "Skip Meetings whose processing changed after this RFC 3339 time")
 	_ = cmd.MarkFlagRequired("capability")
 	return cmd
 }
 
-func runProcessingDrain(capability meetingprocessing.Capability) error {
+type drainOptions struct {
+	capability  meetingprocessing.Capability
+	readyBefore time.Time
+	drafts      bool
+}
+
+func runProcessingDrain(options drainOptions) error {
 	cfg, store, err := loadStore()
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	pipeline, err := processingPipeline(cfg, capability)
+	// Agent notes run outside the app's Local AI lease, so a switch to Local AI must not reach this drain.
+	if options.drafts && !config.IsAgentProvider(cfg.AI.Provider) {
+		return writeJSON(appprotocol.ProcessingDrainResponse{Capability: options.capability})
+	}
+	pipeline, err := processingPipeline(cfg, options.capability)
 	if err != nil {
 		return err
 	}
 	service := newMeetingProcessingService(store, pipeline)
+	service.ReadyBefore = options.readyBefore
+	if options.drafts {
+		// Without a handler, writing to a closed stdout ends this process, and the Meeting stays claimed.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+		service.OnDraft = writeNotesDraft(os.Stdout)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	result, err := service.Drain(ctx, capability)
+	result, err := service.Drain(ctx, options.capability)
 	if err != nil {
 		return err
 	}
@@ -87,6 +116,17 @@ func runProcessingDrain(capability meetingprocessing.Capability) error {
 		Capability: result.Capability, Attempted: result.Attempted, Completed: result.Completed,
 		Requeued: result.Requeued, Failed: result.Failed,
 	})
+}
+
+// writeNotesDraft writes one compact line per update. A failed write means the app is gone, and
+// the drain still saves the notes, so the error adds nothing.
+func writeNotesDraft(w io.Writer) func(meetingprocessing.DraftUpdate) {
+	encoder := json.NewEncoder(w)
+	return func(update meetingprocessing.DraftUpdate) {
+		_ = encoder.Encode(appprotocol.NotesDraftEvent{Draft: appprotocol.NotesDraft{
+			MeetingID: update.MeetingID, Text: update.Text, Ended: update.Ended,
+		}})
+	}
 }
 
 func processingPipeline(cfg config.Config, capability meetingprocessing.Capability) (*ai.Pipeline, error) {

@@ -5,6 +5,7 @@ import { useDynamicRefresh } from './use-dynamic-refresh'
 import { useGuardedEffect } from './use-guarded-effect'
 import { useMeetingRecordingWorkflow } from './use-meeting-recording-workflow'
 import { useRequestGate } from './request-gate'
+import { useNotesDrafts, type NotesDrafts } from './use-notes-draft'
 export function useDashboardData(enabled: boolean) {
   const selectedMeetingRequest = useRequestGate()
   const refreshRequest = useRequestGate()
@@ -18,7 +19,8 @@ export function useDashboardData(enabled: boolean) {
   const actions = useDashboardViewActions(meetingActions, recording, state)
   useMeetingsLifecycle(enabled, meetingActions, setState)
   useDynamicRefresh(enabled, state.meetings, recording.recording, meetingActions.refreshMeetings)
-  return useMemo(() => buildDashboardViewModel(state, recording, actions), [state, recording, actions])
+  const drafts = useNotesDrafts(enabled, meetingActions.refreshMeetings)
+  return useMemo(() => buildDashboardViewModel(state, recording, actions, drafts), [state, recording, actions, drafts])
 }
 function useDashboardViewActions(actions: MeetingActions, recording: RecordingWorkflow, state: DashboardState): DashboardActions {
   return useMemo(() => ({
@@ -181,7 +183,7 @@ function useMeetingsLifecycle(enabled: boolean, actions: MeetingActions, setStat
   }, [enabled])
 }
 
-function buildDashboardViewModel(state: DashboardState, recording: RecordingWorkflow, actions: DashboardActions) {
+function buildDashboardViewModel(state: DashboardState, recording: RecordingWorkflow, actions: DashboardActions, drafts: NotesDrafts) {
   const recordingError = recording.recording.error
   const selectedCaptureError = state.selectedMeeting?.status.capture.failureMessage
   const bannerError = state.error ?? (recordingError === selectedCaptureError ? null : recordingError) ?? null
@@ -197,6 +199,7 @@ function buildDashboardViewModel(state: DashboardState, recording: RecordingWork
     canStop: recording.canStop,
     bannerError,
     transcript: state.selectedMeeting?.transcriptText ?? '',
+    notesDraft: state.selectedMeetingId ? drafts[state.selectedMeetingId] ?? '' : '',
     isPermissionError: isPermissionErrorMessage(bannerError),
     actions,
   }

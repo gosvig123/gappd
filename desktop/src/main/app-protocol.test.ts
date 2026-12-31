@@ -12,6 +12,7 @@ class FakeChild extends EventEmitter {
 
 const COMMANDS = {
   'test.request': { args: () => ['request'], env: [], terminal: [] },
+  'processing.drain': { args: (input: { drafts: boolean }) => ['drain', String(input.drafts)], env: [], terminal: [] },
   'test.stream': { args: () => ['stream'], env: [], terminal: ['recording.completed'] },
 }
 const NATIVE = { childEnv: (overrides: unknown) => overrides, resolveCaptureApp: () => null, resolveCaptureBinary: () => '', resolveDiarizationModels: () => '', resolveDiarizerBinary: () => '', resolveFfmpegBinary: () => '', resolveGappdBinary: () => 'gappd', resolveSpeechTranscriberBinary: () => '', resolveVideoHelperBinary: () => '' }
@@ -60,6 +61,28 @@ test('per-byte pipes keep split accented and emoji characters in both paths', { 
   stream.emit('close', 0, null)
   assert.equal(events.length, 1)
   assert.equal((events[0] as { title: string }).title, title)
+})
+
+test('a drain reports each draft line as it arrives and keeps it out of the result', { timeout: 2000 }, async () => {
+  const child = new FakeChild()
+  const drafts: { text: string }[] = []
+  const pending = protocol(child).requestDrainWithDrafts({ capability: 'summarization' }, (draft: { text: string }) => drafts.push(draft))
+  writePerByte(child.stdout, '{"draft":{"meetingId":"m","text":"café\\n🎉","ended":false}}\n')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(drafts.map(draft => draft.text), ['café\n🎉'])
+  child.stdout.write('{"draft":{"meetingId":"m","text":"","ended":true}}\n{\n  "attempted": 1,\n')
+  child.stdout.write('  "completed": 1\n}\n')
+  child.emit('close', 0, null)
+  assert.equal((await pending).completed, 1)
+  assert.equal(drafts.length, 2)
+})
+
+test('a broken draft line rejects the drain instead of throwing from the pipe', { timeout: 2000 }, async () => {
+  const child = new FakeChild()
+  const pending = protocol(child).requestDrainWithDrafts({ capability: 'summarization' }, () => {})
+  child.stdout.write('{"draft":oops\n{}\n')
+  child.emit('close', 0, null)
+  await assert.rejects(pending, /Invalid JSON/)
 })
 
 test('a failed command reports stderr and an aborted command rejects with its error', { timeout: 2000 }, async () => {

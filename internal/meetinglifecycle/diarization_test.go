@@ -19,14 +19,14 @@ func TestDiarizationClaimRecoveryAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := testTime(2)
-	claim, err := store.ClaimNext(context.Background(), db.QueueStageDiarization, now, time.Minute, nil)
+	claim, err := store.ClaimNext(context.Background(), db.QueueStageDiarization, now, time.Minute, db.ClaimFilter{})
 	if err != nil || claim == nil {
 		t.Fatalf("claim = %#v, %v", claim, err)
 	}
 	if result, err := module.StartDiarization(context.Background(), meeting.ID, claim.Token); err != nil || !result.Applied {
 		t.Fatalf("start = %#v, %v", result, err)
 	}
-	recovered, err := store.ClaimNext(context.Background(), db.QueueStageDiarization, now.Add(2*time.Minute), time.Minute, nil)
+	recovered, err := store.ClaimNext(context.Background(), db.QueueStageDiarization, now.Add(2*time.Minute), time.Minute, db.ClaimFilter{})
 	if err != nil || recovered == nil || recovered.Token == claim.Token {
 		t.Fatalf("recovered claim = %#v, %v", recovered, err)
 	}
@@ -37,7 +37,7 @@ func TestDiarizationClaimRecoveryAndRetry(t *testing.T) {
 	if err != nil || !degraded.Applied || !slices.Equal(pendingStages(t, store, now), []db.QueueStage{db.QueueStageSummarization}) {
 		t.Fatalf("degrade = %#v, %v", degraded, err)
 	}
-	summaryClaim, _ := store.ClaimNext(context.Background(), db.QueueStageSummarization, now, time.Minute, nil)
+	summaryClaim, _ := store.ClaimNext(context.Background(), db.QueueStageSummarization, now, time.Minute, db.ClaimFilter{})
 	if busy, err := module.RetryDiarization(context.Background(), meeting.ID, now); err != nil || busy.Applied {
 		t.Fatalf("busy retry = %#v, %v", busy, err)
 	}
@@ -90,7 +90,7 @@ func TestTerminalDiarizationProcessingStatusFollowsQueueFreshness(t *testing.T) 
 					artifact.summaryRevision, artifact.extraction, db.DiarizationStatePending, meeting.ID); err != nil {
 					t.Fatal(err)
 				}
-				claim, err := store.ClaimNext(context.Background(), db.QueueStageDiarization, testTime(2), time.Minute, nil)
+				claim, err := store.ClaimNext(context.Background(), db.QueueStageDiarization, testTime(2), time.Minute, db.ClaimFilter{})
 				if err != nil || claim == nil {
 					t.Fatalf("claim = %#v, %v", claim, err)
 				}
@@ -119,7 +119,7 @@ func TestDiarizationNotApplicableSeam(t *testing.T) {
 	meeting := beginRecording(t, module)
 	transition(t, module, meeting.ID, Captured{At: testTime(1)})
 	_, _ = store.Conn.Exec(`UPDATE meetings SET transcript='hello',diarization_state=? WHERE id=?`, db.DiarizationStatePending, meeting.ID)
-	claim, _ := store.ClaimNext(context.Background(), db.QueueStageDiarization, testTime(2), time.Minute, nil)
+	claim, _ := store.ClaimNext(context.Background(), db.QueueStageDiarization, testTime(2), time.Minute, db.ClaimFilter{})
 	_, _ = module.StartDiarization(context.Background(), meeting.ID, claim.Token)
 	result, err := module.MarkDiarizationNotApplicable(context.Background(), meeting.ID, claim.Token, testTime(2))
 	if err != nil || !result.Applied || result.Meeting.DiarizationState != db.DiarizationStateNotApplicable || !slices.Equal(pendingStages(t, store, testTime(2)), []db.QueueStage{db.QueueStageSummarization}) {

@@ -366,6 +366,8 @@ export type ProcessingPendingResponse = {
 
 export type ProcessingDrainInput = {
   capability: ProcessingCapability
+  drafts?: boolean
+  readyBefore?: string
 }
 
 export type ProcessingDrainResponse = {
@@ -374,6 +376,16 @@ export type ProcessingDrainResponse = {
   completed: number
   requeued: number
   failed: number
+}
+
+export type NotesDraftEvent = {
+  draft: NotesDraft
+}
+
+export type NotesDraft = {
+  meetingId: string
+  text: string
+  ended: boolean
 }
 
 export type RecoverStaleRecordingsResponse = {

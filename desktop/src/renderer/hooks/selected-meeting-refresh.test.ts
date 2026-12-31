@@ -13,6 +13,7 @@ function dashboardFixture() {
   const module = loadSourceModule(new URL('./use-dashboard-data.ts', import.meta.url), {
     react, './request-gate': gate,
     '../components/meeting/status': { isPermissionErrorMessage: () => false },
+    './use-notes-draft': { useNotesDrafts: () => ({}) },
     './use-dynamic-refresh': { useDynamicRefresh: () => {} }, './use-guarded-effect': { useGuardedEffect: () => {} },
     './use-meeting-recording-workflow': { useMeetingRecordingWorkflow: () => ({ actions: {}, recording: {} }) },
   }, { window: { gappd: { meetings: { list: () => list(), show: (id: string) => read(id) } } }, console })

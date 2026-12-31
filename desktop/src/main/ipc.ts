@@ -6,7 +6,7 @@ import { isRemoteAIServiceId, type RemoteAIServiceId } from '../shared/remote-ac
 import { app, BrowserWindow, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import { IPC_EVENTS, IPC_OPERATIONS, type CapturePermissionTarget, type AgentConfigurationInput, type AgentId, type IpcOperationArgs, type IpcOperationGroup, type IpcOperationName, type IpcOperationResult, type ManagedRuntimePrepareInput, type StartRecordingInput } from '../shared/ipc-contract'
 import { checkCapturePermissions, requestCapturePermissions } from './capture-permissions'
-import { onPersonFactsChanged, requestDrains, requestSpeakerRecognition } from './drain-coordinator'
+import { onNotesDraftChanged, onPersonFactsChanged, requestDrains, requestSpeakerRecognition } from './drain-coordinator'
 import { managedRuntime } from './managed-runtime/runtime'
 import { prepareSpeechLanguage } from './managed-runtime/apple-speech'
 import { isManagedLocal } from './managed-runtime/status'
@@ -224,6 +224,7 @@ export function registerIpc(mainWindow: BrowserWindow): void {
     forwardToWindow(mainWindow, IPC_EVENTS.googleCalendar.changed, onGoogleCalendarChange),
     forwardToWindow(mainWindow, IPC_EVENTS.agenda.changed, onAgendasChange),
     forwardToWindow(mainWindow, IPC_EVENTS.meetings.factsChanged, onPersonFactsChanged),
+    forwardToWindow(mainWindow, IPC_EVENTS.meetings.draftChanged, onNotesDraftChanged),
     forwardToWindow(mainWindow, IPC_EVENTS.update.statusChanged, onUpdateStatusChange),
   ]
   windowSubscriptions.set(mainWindow, () => disposers.forEach((dispose) => dispose()))

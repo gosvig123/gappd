@@ -54,6 +54,7 @@ function buildView(input: Inputs): AppView {
     selectedMeetingId: dashboard.selectedMeetingId, selectedMeeting: dashboard.selectedMeeting,
     selectedMeetingLoading: dashboard.selectedMeetingLoading, selectedMeetingError: dashboard.selectedMeetingError,
     transcript: dashboard.transcript,
+    notesDraft: dashboard.notesDraft,
     devices: dashboard.devices, device: dashboard.device, recording: dashboard.recording,
     canStart: dashboard.canStart, canStop: dashboard.canStop, bannerError: dashboard.bannerError,
     isPermissionError: dashboard.isPermissionError,

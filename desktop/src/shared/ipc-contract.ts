@@ -1,5 +1,6 @@
 import type { MeetingUploadStatus } from './meeting-upload-contract'
 import type { CalendarEventSummary, CalendarParticipant, CalendarSnapshot, GmailThread, GoogleAccess } from './calendar-contract'
+import type { NotesDraft } from './generated/contracts'
 import type { Device, MeetingDeleteResponse, MeetingDetail, MeetingListItem, RecordingState, UpdateStatus } from './contracts'
 import type { ManagedRuntimePrepareMode, ManagedRuntimeSnapshot } from './managed-runtime'
 import type { AgentId } from './agents'
@@ -215,6 +216,7 @@ export const IPC_EVENTS = {
   },
   meetings: {
     factsChanged: 'meetings:facts-changed',
+    draftChanged: 'meetings:draft-changed',
   },
   update: {
     statusChanged: 'update:status-changed',
@@ -237,6 +239,8 @@ export type GappdApi = IpcInvokeApi & {
   meetings: IpcInvokeApi['meetings'] & {
     /** Person facts were saved for at least one Meeting. */
     onFactsChanged(listener: () => void): () => void
+    /** Draft notes of a Meeting grew or ended. Drafts are unchecked and never saved. */
+    onDraftChanged(listener: (draft: NotesDraft) => void): () => void
   }
   update: IpcInvokeApi['update'] & {
     onStatusChanged(listener: (state: UpdateStatus) => void): () => void

@@ -112,6 +112,11 @@ function LinkedAgenda({ view, calendar }: { view: AppView; calendar: MeetingCale
 }
 
 function SummaryPane({ view, transcript }: { view: AppView; transcript: string }) {
+  // The draft comes first: notes that are written again also have older notes until the new ones are saved.
+  if (view.notesDraft) return <div className="app-reading notes-draft">
+    <p className="notes-draft-label" role="status"><strong>Draft</strong> Gappd is still checking these notes against the transcript. The checked notes replace this draft.</p>
+    <Markdown value={view.notesDraft} />
+  </div>
   const summary = view.selectedMeeting?.summary
   if (summary) return <div className="app-reading"><Markdown value={summary} /></div>
   // Notes come from the transcript, so a Meeting that failed before it has one gets no notes from any setting.
