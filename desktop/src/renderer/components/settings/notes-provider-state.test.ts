@@ -51,6 +51,7 @@ test('change text names the download, the model, and the effort', () => {
   assert.match(changeSummary(null, runtime({ localModelReady: false }), null, '', ''), new RegExp(`once \\(${MODEL_SIZE}\\)`))
   assert.equal(changeSummary(null, runtime({ localModelReady: true }), null, '', ''), 'From now on, Gappd makes notes on this Mac.')
   assert.equal(changeSummary('codex_exec', null, catalog, 'm1', 'high'), 'From now on, Gappd makes notes with Model One at high reasoning effort.')
+  assert.equal(changeSummary('codex_exec', null, { ...catalog, defaultModel: 'm1', defaultReasoningEffort: 'low' }, '', ''), "From now on, Gappd makes notes with Codex's default model, now Model One, low.")
   assert.equal(changeSummary('codex_exec', null, catalog, 'other', ''), 'From now on, Gappd makes notes with other.')
   assert.equal(changeAction(null, runtime({ localModelReady: false }), true), `Download ${MODEL_SIZE} and use`)
   assert.equal(changeAction('codex_exec', null, true), 'Use Codex')

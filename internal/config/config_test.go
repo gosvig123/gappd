@@ -89,9 +89,9 @@ func TestLoadMigratesLegacyPiToLocal(t *testing.T) {
 func TestLoadAcceptsCodexWithAbsoluteExecutable(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	writeConfigFile(t, home, "[ai]\nprovider = \"codex_exec\"\nmodel = \"local\"\nendpoint = \"http://local\"\ncodex_executable = \"/opt/codex\"\ncodex_model = \"gpt-5\"\ntemperature = 0.3\n")
+	writeConfigFile(t, home, "[ai]\nprovider = \"codex_exec\"\nmodel = \"local\"\nendpoint = \"http://local\"\ncodex_executable = \"/opt/codex\"\ncodex_model = \"fake-1-alder\"\ntemperature = 0.3\n")
 	cfg, err := Load()
-	if err != nil || cfg.AI.AgentExecutable != "/opt/codex" || cfg.AI.AgentModel != "gpt-5" || cfg.AI.LegacyCodexExecutable != "" {
+	if err != nil || cfg.AI.AgentExecutable != "/opt/codex" || cfg.AI.AgentModel != "fake-1-alder" || cfg.AI.LegacyCodexExecutable != "" {
 		t.Fatalf("Load() = %+v, %v", cfg.AI, err)
 	}
 }

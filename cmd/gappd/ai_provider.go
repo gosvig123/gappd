@@ -32,21 +32,28 @@ func newAIProvider(settings config.AI) (ai.Provider, error) {
 }
 
 func newAgentProvider(settings config.AI) (*ai.AgentProvider, error) {
-	selection, err := resolveAgentSelection(settings)
+	catalog, err := installedAgentCatalog(settings)
+	if err != nil {
+		return nil, err
+	}
+	return agentProviderFrom(settings, catalog)
+}
+
+// installedAgentCatalog reads the saved agent's model catalog. A discovery
+// failure fails the operation instead of guessing a model.
+func installedAgentCatalog(settings config.AI) (ai.AgentCatalog, error) {
+	catalog, err := agentCatalog(settings.Provider, settings.AgentExecutable)
+	if err != nil {
+		name := ai.AgentName(settings.Provider)
+		return ai.AgentCatalog{}, fmt.Errorf("read installed %s model catalog: %w; update %s or open Settings", name, err, name)
+	}
+	return catalog, nil
+}
+
+func agentProviderFrom(settings config.AI, catalog ai.AgentCatalog) (*ai.AgentProvider, error) {
+	selection, err := ai.ResolveAgentSelection(settings.Provider, catalog, settings.AgentModel, settings.AgentReasoningEffort)
 	if err != nil {
 		return nil, err
 	}
 	return ai.NewAgentProvider(settings.Provider, settings.AgentExecutable, selection)
-}
-
-// resolveAgentSelection validates saved agent settings against the installed
-// agent's model catalog. Discovery failures and unavailable selections fail
-// the operation instead of falling back to another model.
-func resolveAgentSelection(settings config.AI) (ai.AgentSelection, error) {
-	catalog, err := agentCatalog(settings.Provider, settings.AgentExecutable)
-	if err != nil {
-		name := ai.AgentName(settings.Provider)
-		return ai.AgentSelection{}, fmt.Errorf("read installed %s model catalog: %w; update %s or open Settings", name, err, name)
-	}
-	return ai.ResolveAgentSelection(settings.Provider, catalog, settings.AgentModel, settings.AgentReasoningEffort)
 }

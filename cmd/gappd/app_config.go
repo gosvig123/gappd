@@ -68,7 +68,13 @@ func aiStatusFor(cfg config.Config) appprotocol.AIStatusResponse {
 	if err := ai.ValidateAgentExecutable(cfg.AI.Provider, cfg.AI.AgentExecutable); err != nil {
 		return unavailableAIStatus(status, err)
 	}
-	provider, err := newAgentProvider(cfg.AI)
+	catalog, err := installedAgentCatalog(cfg.AI)
+	if err != nil {
+		return unavailableAIStatus(status, err)
+	}
+	// The app sees "follows the default" here, also for an old config that saved its name.
+	status.AI.AgentModel, status.AI.AgentReasoningEffort = ai.SavedAgentChoice(cfg.AI.Provider, catalog, cfg.AI.AgentModel, cfg.AI.AgentReasoningEffort)
+	provider, err := agentProviderFrom(cfg.AI, catalog)
 	if err != nil {
 		return unavailableAIStatus(status, err)
 	}
@@ -200,7 +206,12 @@ func appConfigUseAgentCmd() *cobra.Command {
 			if err := provider.Available(); err != nil {
 				return fmt.Errorf("preflight %s: %w", ai.AgentName(agent), err)
 			}
-			applyAgent(&cfg, agent, executable, provider.Selection())
+			// An unset model stays unset, so the default follows the catalog over time.
+			choice := ai.AgentSelection{}
+			if strings.TrimSpace(model) != "" {
+				choice = provider.Selection()
+			}
+			applyAgent(&cfg, agent, executable, choice)
 			if err := config.Save(cfg); err != nil {
 				return fmt.Errorf("save config: %w", err)
 			}
@@ -209,7 +220,7 @@ func appConfigUseAgentCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&agent, "agent", "", "Agent provider: "+strings.Join(config.AgentProviders, ", "))
 	cmd.Flags().StringVar(&executable, "executable", "", "Absolute agent executable path")
-	cmd.Flags().StringVar(&model, "model", "", "Model from the agent's installed catalog")
+	cmd.Flags().StringVar(&model, "model", "", "Model from the agent's installed catalog; empty follows the default")
 	cmd.Flags().StringVar(&reasoningEffort, "reasoning-effort", "", "Reasoning effort supported by that model")
 	_ = cmd.MarkFlagRequired("agent")
 	_ = cmd.MarkFlagRequired("executable")

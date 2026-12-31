@@ -37,12 +37,25 @@ func TestUseCodexCommandPreflightsAndSaves(t *testing.T) {
 	t.Setenv("HOME", home)
 	executable := fakeCodexCommand(t)
 	cmd := appConfigUseAgentCmd()
-	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", executable, "--model", "gpt-5.6-terra", "--reasoning-effort", "medium"})
+	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", executable, "--model", "fake-1-alder", "--reasoning-effort", "medium"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.Load()
-	if err != nil || cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "gpt-5.6-terra" || cfg.AI.AgentReasoningEffort != "medium" {
+	if err != nil || cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "fake-1-alder" || cfg.AI.AgentReasoningEffort != "medium" {
+		t.Fatalf("Load() = %+v, %v", cfg.AI, err)
+	}
+}
+
+func TestUseCodexCommandSavesTheDefaultAsUnset(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cmd := appConfigUseAgentCmd()
+	cmd.SetArgs([]string{"--agent", config.ProviderCodexExec, "--executable", fakeCodexCommand(t)})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load()
+	if err != nil || cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "" || cfg.AI.AgentReasoningEffort != "" {
 		t.Fatalf("Load() = %+v, %v", cfg.AI, err)
 	}
 }
@@ -53,8 +66,8 @@ func TestApplyCodexPreservesLocalSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyAgent(&cfg, config.ProviderCodexExec, "/opt/codex", ai.AgentSelection{Model: "gpt-5", Effort: "medium"})
-	if cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "gpt-5" {
+	applyAgent(&cfg, config.ProviderCodexExec, "/opt/codex", ai.AgentSelection{Model: "fake-1-alder", Effort: "medium"})
+	if cfg.AI.Provider != config.ProviderCodexExec || cfg.AI.AgentModel != "fake-1-alder" {
 		t.Fatalf("AI config = %+v", cfg.AI)
 	}
 	if cfg.AI.Model != config.DefaultLlamaCppModel || cfg.AI.Endpoint != config.DefaultLlamaCppEndpoint {

@@ -45,6 +45,24 @@ func TestCodexStatusReportsHealthWithoutMutatingConfig(t *testing.T) {
 	}
 }
 
+// Config saved by an older Gappd holds the exact name of the default it used then.
+func TestCodexStatusRecoversARetiredFormerDefault(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyAgent(&cfg, config.ProviderCodexExec, fakeCodexCommand(t), ai.AgentSelection{Model: "gpt-5.6-terra", Effort: "medium"})
+	if status := aiStatusFor(cfg); !status.Available || status.AI.AgentModel != "" || status.AI.AgentReasoningEffort != "" {
+		t.Fatalf("status = %+v, want available and following the default", status)
+	}
+	cfg.AI.AgentModel = "fake-0-retired"
+	status := aiStatusFor(cfg)
+	if status.Available || status.AI.AgentModel != "fake-0-retired" || status.Error == nil || !strings.Contains(*status.Error, "does not offer your saved model") {
+		t.Fatalf("status = %+v, want a clear error for a chosen model", status)
+	}
+}
+
 func assertCodexStatusCase(t *testing.T, test codexStatusCase) {
 	t.Helper()
 	home := t.TempDir()
@@ -94,7 +112,7 @@ func saveCodexTestConfig(t *testing.T, executable string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyAgent(&cfg, config.ProviderCodexExec, executable, ai.AgentSelection{Model: "gpt-5.6-terra", Effort: "medium"})
+	applyAgent(&cfg, config.ProviderCodexExec, executable, ai.AgentSelection{Model: "fake-1-alder", Effort: "medium"})
 	if err := config.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +169,7 @@ func markFakeCodex(suffix string) func(*testing.T, string) {
 }
 
 const fakeCodexCatalogLine = `{"method":"fake/status"}
-{"id":2,"result":{"data":[{"id":"gpt-5.6-terra","model":"gpt-5.6-terra","displayName":"GPT-5.6-Terra","defaultReasoningEffort":"medium","hidden":false,"isDefault":false,"supportedReasoningEfforts":[{"reasoningEffort":"low","description":"Fast"},{"reasoningEffort":"medium","description":"Balanced"},{"reasoningEffort":"high","description":"Deep"}]},{"id":"gpt-6-astra","model":"gpt-6-astra","displayName":"GPT-6-Astra","defaultReasoningEffort":"medium","hidden":false,"isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"medium","description":"Balanced"}]}]}}`
+{"id":2,"result":{"data":[{"id":"fake-1-alder","model":"fake-1-alder","displayName":"Fake-1-Alder","defaultReasoningEffort":"medium","hidden":false,"isDefault":false,"supportedReasoningEfforts":[{"reasoningEffort":"low","description":"Fast"},{"reasoningEffort":"medium","description":"Balanced"},{"reasoningEffort":"high","description":"Deep"}]},{"id":"fake-2-maple","model":"fake-2-maple","displayName":"Fake-2-Maple","defaultReasoningEffort":"medium","hidden":false,"isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"medium","description":"Balanced"}]}]}}`
 
 var fakeCodexCommandScript = `#!/bin/sh
 if [ "$*" = "--version" ]; then echo version; exit 0; fi

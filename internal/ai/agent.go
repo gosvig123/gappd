@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/gappd-dev/gappd/internal/config"
 )
@@ -58,7 +60,7 @@ type AgentModel struct {
 }
 
 // AgentCatalog is the installed agent's model catalog and the pair Gappd uses
-// when no model was saved.
+// when no model was saved. The pair always comes from Models.
 type AgentCatalog struct {
 	Models                 []AgentModel
 	DefaultModel           string
@@ -85,29 +87,104 @@ func ListAgentModels(ctx context.Context, id, executable string) (AgentCatalog, 
 	return a.catalog(ctx, newCLI(a, executable))
 }
 
-// ResolveAgentSelection maps saved configuration onto the installed catalog.
-// An unset model resolves to the catalog default pair. An explicit model keeps
-// its saved effort, or uses the model's default effort when none was saved.
-// Anything the catalog does not advertise is an error, never a silent fallback.
-func ResolveAgentSelection(id string, catalog AgentCatalog, savedModel, savedEffort string) (AgentSelection, error) {
-	name := AgentName(id)
+// defaultHint is what Gappd prefers for notes, which need speed more than
+// depth. It is only a hint: newAgentCatalog finds a default without it.
+type defaultHint struct {
+	// family is a word in the model ID that outlives versions, such as "sonnet".
+	family string
+	effort string
+}
+
+// newAgentCatalog picks the default from the models that this install lists
+// now: the first one in the hinted family, else the agent's own default, else
+// the first model. Agents list newer models first.
+func newAgentCatalog(models []AgentModel, hint defaultHint) AgentCatalog {
+	catalog := AgentCatalog{Models: models}
+	if len(models) == 0 {
+		return catalog
+	}
+	selected := &models[0]
+	for index := range models {
+		if models[index].IsDefault {
+			selected = &models[index]
+			break
+		}
+	}
+	for index := range models {
+		if inFamily(models[index].ID, hint.family) {
+			selected = &models[index]
+			break
+		}
+	}
+	catalog.DefaultModel = selected.ID
+	catalog.DefaultReasoningEffort = defaultEffort(selected, hint.effort)
+	return catalog
+}
+
+func inFamily(id, family string) bool {
+	words := strings.FieldsFunc(id, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return family != "" && slices.Contains(words, family)
+}
+
+func defaultEffort(model *AgentModel, preferred string) string {
+	for _, effort := range []string{preferred, model.DefaultReasoningEffort} {
+		if effort != "" && slices.Contains(model.ReasoningEfforts, effort) {
+			return effort
+		}
+	}
+	if len(model.ReasoningEfforts) > 0 {
+		return model.ReasoningEfforts[0]
+	}
+	return ""
+}
+
+// formerDefaults are the exact pairs that Gappd saved until December 2026 when
+// the user accepted the default. The default is no longer saved as a name, so
+// this list never grows.
+var formerDefaults = map[string]AgentSelection{
+	config.ProviderCodexExec:  {Model: "gpt-5.6-terra", Effort: "medium"},
+	config.ProviderClaudeCode: {Model: "sonnet", Effort: "medium"},
+}
+
+// SavedAgentChoice returns the saved model and effort, or two empty strings
+// when the user follows the default. A former default pair that the install no
+// longer lists counts as following it, because old configs do not record
+// whether the user chose the pair.
+func SavedAgentChoice(id string, catalog AgentCatalog, savedModel, savedEffort string) (string, string) {
 	model, effort := strings.TrimSpace(savedModel), strings.ToLower(strings.TrimSpace(savedEffort))
 	if model == "" {
-		selected := findAgentModel(catalog.Models, catalog.DefaultModel)
-		if selected == nil || !supportsEffort(selected, catalog.DefaultReasoningEffort) {
-			return AgentSelection{}, fmt.Errorf("installed %s model catalog does not advertise %s with %q reasoning effort; choose a model in Settings", name, catalog.DefaultModel, catalog.DefaultReasoningEffort)
-		}
-		return AgentSelection{Model: catalog.DefaultModel, Effort: catalog.DefaultReasoningEffort, ContextTokens: selected.ContextTokens}, nil
+		return "", ""
+	}
+	former, known := formerDefaults[id]
+	if known && model == former.Model && effort == former.Effort && findAgentModel(catalog.Models, model) == nil {
+		return "", ""
+	}
+	return model, effort
+}
+
+// ResolveAgentSelection maps saved configuration onto the installed catalog.
+// An unset model resolves to the catalog default pair. An explicit model keeps
+// its saved effort, or uses the model's default effort when none was saved. A
+// chosen model or effort that the catalog does not list is an error, never a
+// silent fallback.
+func ResolveAgentSelection(id string, catalog AgentCatalog, savedModel, savedEffort string) (AgentSelection, error) {
+	name := AgentName(id)
+	model, effort := SavedAgentChoice(id, catalog, savedModel, savedEffort)
+	if model == "" {
+		model, effort = catalog.DefaultModel, catalog.DefaultReasoningEffort
+	}
+	if model == "" {
+		return AgentSelection{}, fmt.Errorf("%s on this Mac lists no models; update %s or sign in again", name, name)
 	}
 	selected := findAgentModel(catalog.Models, model)
 	if selected == nil {
-		return AgentSelection{}, fmt.Errorf("%s model %q is not in the installed %s model catalog; choose a model in Settings", name, model, name)
+		return AgentSelection{}, fmt.Errorf("%s on this Mac does not offer your saved model %s. Use the default model or choose another one in Settings", name, model)
 	}
-	if effort == "" {
-		return AgentSelection{Model: model, Effort: selected.DefaultReasoningEffort, ContextTokens: selected.ContextTokens}, nil
+	if effort == "" || len(selected.ReasoningEfforts) == 0 {
+		return AgentSelection{Model: model, Effort: defaultEffort(selected, ""), ContextTokens: selected.ContextTokens}, nil
 	}
-	if !supportsEffort(selected, effort) {
-		return AgentSelection{}, fmt.Errorf("%s model %q does not support reasoning effort %q; choose a supported effort in Settings", name, model, effort)
+	if !slices.Contains(selected.ReasoningEfforts, effort) {
+		return AgentSelection{}, fmt.Errorf("%s model %s does not support your saved reasoning effort %q; choose a supported effort in Settings", name, model, effort)
 	}
 	return AgentSelection{Model: model, Effort: effort, ContextTokens: selected.ContextTokens}, nil
 }
@@ -119,19 +196,6 @@ func findAgentModel(models []AgentModel, id string) *AgentModel {
 		}
 	}
 	return nil
-}
-
-// supportsEffort accepts an empty effort only for a model without effort levels.
-func supportsEffort(model *AgentModel, effort string) bool {
-	if len(model.ReasoningEfforts) == 0 {
-		return effort == ""
-	}
-	for _, supported := range model.ReasoningEfforts {
-		if supported == effort {
-			return true
-		}
-	}
-	return false
 }
 
 // AgentName is the display name of an agent provider, such as "Claude Code".
