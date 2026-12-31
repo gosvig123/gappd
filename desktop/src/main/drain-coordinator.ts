@@ -115,8 +115,6 @@ export async function pauseDrains(reason: DrainPauseReason): Promise<void> {
   for (const running of current) {
     if (!running) continue
     pending.add(running.capability)
-    // Canceled notes go back in the queue later than the last pass, and notes take only what a pass has seen.
-    if (notesFlights.has(running)) pending.add('speakers')
     running.controller.abort()
   }
   await Promise.all(current.map((running) => running?.done))
@@ -255,10 +253,13 @@ async function runDrain(current: Flight): Promise<void> {
     else if (!current.controller.signal.aborted) logFailure('processing.drain', `${current.capability} drain failed`, error)
   } finally {
     if (flight === current) flight = null
-    if (notesFlights.delete(current) && recognizedDuringNotes && !stopped) {
+    if (notesFlights.delete(current) && !stopped) {
+      const canceled = current.controller.signal.aborted
       // Recognition skips a Meeting while its notes are being written.
+      if (recognizedDuringNotes || canceled) pending.add('speakers')
+      // Canceled notes went back in the queue just now, and notes take only Meetings a later pass has seen.
+      if (canceled) pending.add('summarization')
       recognizedDuringNotes = false
-      pending.add('speakers')
     }
     endDrafts(current)
     if (!notesFlights.size) draftOwners.clear()

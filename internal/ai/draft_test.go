@@ -125,9 +125,14 @@ const codexDraftEvents = `{"method":"item/started","params":{"item":{"type":"use
 func TestCodexStreamsAnIsolatedTurn(t *testing.T) {
 	record := filepath.Join(t.TempDir(), "requests")
 	server := codexServer(record, `{"mcp_servers":{"private-notes":{"enabled":true}}}`, codexDraftEvents)
-	texts, err := draftTexts(codexAgent{}, fakeAgent(t, server), AgentSelection{Model: "gpt-6.1-terra", Effort: "low"})
+	argsFile := filepath.Join(t.TempDir(), "args")
+	texts, err := draftTexts(codexAgent{}, fakeAgent(t, "echo \"$@\" > '"+argsFile+"'\n"+server), AgentSelection{Model: "gpt-6.1-terra", Effort: "low"})
 	if err != nil || !slices.Equal(texts, []string{"## Pilot ", "## Pilot review"}) {
 		t.Fatalf("texts = %q, %v", texts, err)
+	}
+	args, err := os.ReadFile(argsFile)
+	if err != nil || !strings.Contains(string(args), "otel.log_user_prompt=false") || !strings.Contains(string(args), `otel.exporter="none"`) {
+		t.Fatalf("args = %s, %v: the user's telemetry can receive the transcript", args, err)
 	}
 	data, err := os.ReadFile(record)
 	if err != nil {

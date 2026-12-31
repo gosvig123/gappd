@@ -8,7 +8,7 @@ type Draft = { meetingId: string; text: string; ended: boolean }
 
 function drainFixture({ agent = false } = {}) {
   const calls: string[] = []
-  const state = { recognized: true, recognition: Promise.resolve(), drain: Promise.resolve(), pending: ['summarization'], failDiarization: false }
+  const state = { recognized: true, recognition: Promise.resolve(), drain: Promise.resolve(), canceled: Promise.resolve(), pending: ['summarization'], failDiarization: false }
   const notes: { input: { readyBefore?: string }; draft: (draft: Draft) => void; finish: (completed?: number) => void; signal: AbortSignal }[] = []
   const ready = { notesUseAgent: agent, capabilities: { transcription: { readiness: 'ready' }, diarization: { readiness: 'ready' }, summarization: { readiness: 'ready' } } }
   const module = loadSourceModule(new URL('./drain-coordinator.ts', import.meta.url), {
@@ -20,7 +20,7 @@ function drainFixture({ agent = false } = {}) {
     },
     requestDrainWithDrafts: (input: { readyBefore?: string }, draft: (draft: Draft) => void, _env: object, signal: AbortSignal) => new Promise((resolve, reject) => {
       calls.push('agent notes')
-      signal.addEventListener('abort', () => reject(new Error('aborted')))
+      signal.addEventListener('abort', () => void state.canceled.then(() => reject(new Error('aborted'))))
       notes.push({ input, draft, signal, finish: (completed = 1) => resolve({ completed, failed: 0 }) })
     }) },
     './speaker-recognition': { recognizePendingSpeakers: async () => { calls.push('recognize'); await state.recognition; return state.recognized } },
@@ -208,6 +208,20 @@ test('sleep and quit stop agent notes and end their draft', { timeout: 2000 }, a
   await f.module.stopDrainCoordinator()
   assert.equal(f.notes[1].signal.aborted, true)
   assert.equal(drafts.at(-1)?.ended, true)
+})
+
+test('notes that stop only after the Mac wakes start again at once', { timeout: 2000 }, async () => {
+  const f = drainFixture({ agent: true })
+  let stop = () => {}
+  f.state.canceled = new Promise<void>(resolve => { stop = resolve })
+  f.module.startDrainCoordinator(); await settled()
+  const paused = f.module.pauseDrains('sleep')
+  f.module.resumeDrains('sleep'); await settled()
+  await new Promise(resolve => setTimeout(resolve, 5))
+  const requeuedAt = new Date().toISOString()
+  stop(); await paused; await settled()
+  assert.ok(f.notes.at(-1)!.input.readyBefore! >= requeuedAt)
+  await f.module.stopDrainCoordinator()
 })
 
 test('a replaced notes run changes neither the newer draft nor the checked notes', { timeout: 2000 }, async () => {

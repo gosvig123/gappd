@@ -15,17 +15,28 @@ var codexDisabledFeatures = []string{
 	"skill_search", "view_image", "sleep_tool", "code_mode", "code_mode_host", "workspace_dependencies",
 }
 
+// codexServerArgs also turns off the user's own Codex telemetry, which starts
+// with the server, before a thread, and can send prompts to their collector.
+var codexServerArgs = []string{
+	"--config", "otel.log_user_prompt=false",
+	"--config", `otel.exporter="none"`,
+	"--config", `otel.trace_exporter="none"`,
+	"--config", `otel.metrics_exporter="none"`,
+	"app-server", "--stdio",
+}
+
 // streamText runs one turn through `codex app-server`, because `codex exec`
 // reports an answer only when it is complete. The app server has no
 // --ignore-user-config, so the thread turns off everything the user's Codex
 // setup would add: MCP servers, plugins, memories, skills, hooks, and rules.
+// Like `codex exec`, it still reads the user's global AGENTS.md.
 func (codexAgent) streamText(ctx context.Context, c cli, selection AgentSelection, req CompletionRequest, onText func(string)) error {
 	cwd, cleanup, err := emptyWorkspace("Codex")
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-	stream, err := c.openStream(ctx, cwd, []string{"app-server", "--stdio"}, nil)
+	stream, err := c.openStream(ctx, cwd, codexServerArgs, nil)
 	if err != nil {
 		return err
 	}

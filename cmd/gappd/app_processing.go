@@ -102,6 +102,8 @@ func runProcessingDrain(options drainOptions) error {
 	service := newMeetingProcessingService(store, pipeline)
 	service.ReadyBefore = options.readyBefore
 	if options.drafts {
+		// Without a handler, writing to a closed stdout ends this process, and the Meeting stays claimed.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 		service.OnDraft = writeNotesDraft(os.Stdout)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -117,7 +119,7 @@ func runProcessingDrain(options drainOptions) error {
 }
 
 // writeNotesDraft writes one compact line per update. A failed write means the app is gone, and
-// the drain then ends without its result, so the error adds nothing.
+// the drain still saves the notes, so the error adds nothing.
 func writeNotesDraft(w io.Writer) func(meetingprocessing.DraftUpdate) {
 	encoder := json.NewEncoder(w)
 	return func(update meetingprocessing.DraftUpdate) {
