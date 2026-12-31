@@ -99,11 +99,22 @@ func (codexAgent) complete(ctx context.Context, c cli, selection AgentSelection,
 		return nil, err
 	}
 	if _, stderr, err := c.run(ctx, cwd, args, req.User); err != nil {
-		// Codex echoes the prompt to stderr; only its own error lines count.
-		reason := outputLines(stderr, func(line string) bool { return strings.HasPrefix(line, "ERROR: ") })
+		reason := outputLines(afterPrompt(stderr, req.User), func(line string) bool { return strings.HasPrefix(line, "ERROR: ") })
 		return nil, agentFailure(ctx, c.name, reason, err)
 	}
 	return readCodexResult(outputPath)
+}
+
+// afterPrompt drops the prompt that Codex echoes to stderr, so a transcript line
+// never counts as an error of Codex. It looks for the end of the prompt, because
+// only the end of a long stderr is kept.
+func afterPrompt(stderr []byte, prompt string) []byte {
+	end := []byte(strings.TrimSpace(prompt))
+	end = end[max(0, len(end)-1024):]
+	if at := bytes.LastIndex(stderr, end); at >= 0 && len(end) > 0 {
+		return stderr[at+len(end):]
+	}
+	return stderr
 }
 
 func createCodexOutput(path string) error {

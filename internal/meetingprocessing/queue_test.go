@@ -1,8 +1,12 @@
 package meetingprocessing
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +124,29 @@ func TestTransientDrainAttemptsMeetingOnce(t *testing.T) {
 	got := getMeeting(t, store, meeting.ID)
 	if got.ProcessingStatus != db.ProcessingStatusPending {
 		t.Fatalf("status = %q", got.ProcessingStatus)
+	}
+}
+
+func TestNotesFailureNeverLogsAgentOutput(t *testing.T) {
+	store := openTestDB(t)
+	defer store.Close()
+	meeting := createCapturedMeeting(t, store)
+	if _, err := store.Conn.Exec(`UPDATE meetings SET transcript='hello' WHERE id=?`, meeting.ID); err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+	notes := &fakeNotes{err: fmt.Errorf("extraction failed: %w", &ai.UserActionError{Message: "too slow", Err: errors.New("PRIVATE NOTES")})}
+	if _, err := (Service{Store: store, Notes: notes}).Drain(context.Background(), CapabilitySummarization); err != nil {
+		t.Fatal(err)
+	}
+	got := getMeeting(t, store, meeting.ID)
+	if got.ProcessingFailureMessage == nil || *got.ProcessingFailureMessage != "too slow" {
+		t.Fatalf("failure message = %v", got.ProcessingFailureMessage)
+	}
+	if !strings.Contains(logged.String(), "too slow") || strings.Contains(logged.String(), "PRIVATE") {
+		t.Fatalf("log = %q", logged.String())
 	}
 }
 

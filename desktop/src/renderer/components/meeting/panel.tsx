@@ -123,11 +123,13 @@ function SummaryPane({ view, transcript }: { view: AppView; transcript: string }
   if (summary) return <div className="app-reading"><Markdown value={summary} /></div>
   // Notes come from the transcript, so a Meeting that failed before it has one gets no notes from any setting.
   if (view.selectedMeeting && meetingFailed(view.selectedMeeting) && !transcript.trim()) return <EmptyState>No notes: Gappd could not make a transcript for this Meeting.</EmptyState>
+  // The notice above gives the reason and the retry. These notes do not wait for anything else.
+  if (view.selectedMeeting && meetingFailed(view.selectedMeeting)) return <EmptyState>No notes yet.</EmptyState>
   const openNotesSettings = () => view.actions.openSettings('Meeting processing')
   switch (notesAvailability(view.runtime)) {
     case 'off': return <NotesOffPane view={view} />
     case 'waiting': return <EmptyState><p>Notes are waiting. {view.runtime?.message}</p><Button className="compact-action" onClick={openNotesSettings}>Open notes settings</Button></EmptyState>
-    default: return view.selectedMeeting && meetingFailed(view.selectedMeeting) ? <EmptyState>No notes yet.</EmptyState> : <EmptyState>No notes yet. Gappd writes notes after the recording ends.</EmptyState>
+    default: return <EmptyState>No notes yet. Gappd writes notes after the recording ends.</EmptyState>
   }
 }
 

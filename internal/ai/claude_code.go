@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -82,6 +83,10 @@ func (claudeCodeAgent) complete(ctx context.Context, c cli, selection AgentSelec
 		args = append(args, "--json-schema", string(schema))
 	}
 	stdout, _, runErr := c.run(ctx, cwd, args, req.User)
+	// A call out of time can still print a result when it is stopped; the time is the cause.
+	if errors.Is(runErr, context.DeadlineExceeded) {
+		return nil, agentFailure(ctx, c.name, "", runErr)
+	}
 	message, parseErr := claudeResult(stdout)
 	if message != nil && (message.IsError || message.Subtype != "success") {
 		return nil, agentFailure(ctx, c.name, message.Result, fmt.Errorf("Claude Code completion failed (%s)%s", message.Subtype, errorDetail([]byte(message.Result))))
