@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -110,6 +111,32 @@ func TestAppRetryDiarizationHidesMissingMeetingError(t *testing.T) {
 	err := cmd.Execute()
 	if err == nil || err.Error() != speakerLabelingRetryUnavailableMessage {
 		t.Fatalf("retry error = %v, want user-safe unavailable message", err)
+	}
+}
+
+func TestAppRetryNotesHidesInternalErrors(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	_, store, err := loadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without a transcript the Meeting failed before its notes, so there are no notes to retry.
+	meeting := &db.Meeting{
+		ID: "no-transcript", Title: "No transcript", StartedAt: "2026-04-10T12:00:00Z",
+		CaptureStatus: db.CaptureStatusCaptured, CaptureStatusUpdatedAt: "2026-04-10T12:30:00Z",
+		ProcessingStatus: db.ProcessingStatusFailed, ProcessingStatusUpdatedAt: "2026-04-10T12:31:00Z",
+		DiarizationState: db.DiarizationStateNotRequested, Tags: "[]", Source: "listen",
+	}
+	if err := errors.Join(store.CreateMeeting(meeting), store.Close()); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"missing-meeting", meeting.ID} {
+		cmd := appMeetingsRetryNotesCmd()
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		cmd.SetArgs([]string{id, "--json"})
+		if err := cmd.Execute(); err == nil || err.Error() != notesRetryUnavailableMessage {
+			t.Fatalf("retry %s error = %v", id, err)
+		}
 	}
 }
 

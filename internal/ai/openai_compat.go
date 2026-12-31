@@ -99,6 +99,14 @@ func (p *OpenAICompatProvider) buildRequest(req CompletionRequest, responseForma
 }
 
 func (p *OpenAICompatProvider) executeRequest(httpReq *http.Request) (string, error) {
+	content, err := p.send(httpReq)
+	if err != nil {
+		return "", tooSlow(httpReq.Context(), err)
+	}
+	return content, nil
+}
+
+func (p *OpenAICompatProvider) send(httpReq *http.Request) (string, error) {
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
 		return "", fmt.Errorf("complete llama.cpp request at %s for model %s: %w; ensure Local AI is running", p.endpoint, p.model, err)

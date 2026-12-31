@@ -224,6 +224,20 @@ test('notes that stop only after the Mac wakes start again at once', { timeout: 
   await f.module.stopDrainCoordinator()
 })
 
+test('a new notes model restarts running notes and leaves other work alone', { timeout: 2000 }, async () => {
+  const f = drainFixture({ agent: true })
+  f.module.startDrainCoordinator(); await settled()
+  await new Promise(resolve => setTimeout(resolve, 5))
+  const changedAt = new Date().toISOString()
+  f.module.restartNotes(); await settled()
+  assert.equal(f.notes[0].signal.aborted, true)
+  // The next run takes the Meeting that the stopped run put back.
+  assert.ok(f.notes.length > 1)
+  assert.equal(f.notes.at(-1)!.signal.aborted, false)
+  assert.ok(f.notes.at(-1)!.input.readyBefore! >= changedAt)
+  await f.module.stopDrainCoordinator()
+})
+
 test('a replaced notes run changes neither the newer draft nor the checked notes', { timeout: 2000 }, async () => {
   const f = drainFixture({ agent: true })
   const drafts: Draft[] = []

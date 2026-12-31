@@ -85,6 +85,8 @@
   font-size: var(--font-size-small);
 }
 
+.app-notice-actions { display: flex; flex: none; flex-wrap: wrap; gap: var(--space-3); }
+
 /* A label, not a warning: a draft is a normal step on the way to the checked notes. */
 .notes-draft-label {
   display: flex;

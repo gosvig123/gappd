@@ -69,6 +69,12 @@ func (s Service) runClaim(ctx context.Context, store *db.DB, claim *db.Processin
 		return s.diarizeClaim(ctx, store, lifecycle, claim, result)
 	}
 	if err := s.processClaim(ctx, lifecycle, claim); err != nil {
+		// A drain stopped for sleep, quit or a provider switch says nothing about the Meeting.
+		if ctx.Err() != nil {
+			err = &CategorizedError{Category: ErrorTransient, Err: err}
+		} else if userAction(err) != nil {
+			log.Printf("notes failed for meeting %s: %v", claim.Meeting.ID, err)
+		}
 		// Failure finalization must outlive a canceled drain, or the Meeting stays claimed until its lease expires.
 		return s.finalizeClaimError(context.WithoutCancel(ctx), lifecycle, claim, result, err)
 	}

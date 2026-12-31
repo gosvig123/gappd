@@ -6,7 +6,7 @@ import { isRemoteAIServiceId, type RemoteAIServiceId } from '../shared/remote-ac
 import { app, BrowserWindow, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import { IPC_EVENTS, IPC_OPERATIONS, type CapturePermissionTarget, type AgentConfigurationInput, type AgentId, type IpcOperationArgs, type IpcOperationGroup, type IpcOperationName, type IpcOperationResult, type ManagedRuntimePrepareInput, type StartRecordingInput } from '../shared/ipc-contract'
 import { checkCapturePermissions, requestCapturePermissions } from './capture-permissions'
-import { onNotesDraftChanged, onPersonFactsChanged, requestDrains, requestSpeakerRecognition } from './drain-coordinator'
+import { onNotesDraftChanged, onPersonFactsChanged, requestDrains, restartNotes, requestSpeakerRecognition } from './drain-coordinator'
 import { managedRuntime } from './managed-runtime/runtime'
 import { prepareSpeechLanguage } from './managed-runtime/apple-speech'
 import { isManagedLocal } from './managed-runtime/status'
@@ -14,7 +14,7 @@ import { configureAgent, findAgents, providerModels, providerStatus, useLocalPro
 import { connectGoogleCalendar, disconnectGoogleCalendar, gmailThreads, importGoogleContacts, googleCalendarSnapshot, onGoogleCalendarChange, openGmailThread, syncGoogleCalendar } from './google/calendar-service'
 import { collectCalendarContacts } from '../shared/calendar-contacts'
 import { parseGoogleAccess } from './google/google-access'
-import { assignSpeaker, getDevices, listMeetings, listPeople, hidePersonFact, mergePeople, personActionItems, meetingActionItems, personFacts, personSummary, queuePersonFacts, retryDiarization, searchMeetings, setMeetingLanguage, updatePerson, showMeeting, speakerClip } from './meetings'
+import { assignSpeaker, getDevices, listMeetings, listPeople, hidePersonFact, mergePeople, personActionItems, meetingActionItems, personFacts, personSummary, queuePersonFacts, retryDiarization, retryNotes, searchMeetings, setMeetingLanguage, updatePerson, showMeeting, speakerClip } from './meetings'
 import { linkCalendar, participantContext, savedMeetingCalendarLinks } from './participant-calendar'
 import { linear } from './linear/service'
 import { draftAgenda, listAgendas, onAgendasChange, saveAgendaItems } from './agenda'
@@ -53,6 +53,7 @@ const IPC_HANDLERS: MainHandlers = {
     search: (_event, query: string) => searchMeetings(String(query)),
     show: (_event, id: string) => showMeeting(id),
     retryDiarization: (_event, id: string) => retryDiarization(id),
+    retryNotes: (_event, id: string) => retryNotes(id),
     setLanguage: (_event, id: string, language: string) => setMeetingLanguage(id, language),
     delete: (_event, id: string) => deleteMeetingAndCloudCopy(id),
     people: () => listPeople(),
@@ -204,7 +205,7 @@ async function providerChanged(action: () => ReturnType<typeof configureAgent>) 
   } finally {
     managedRuntime.endProviderChange(change, resumeRepair)
   }
-  requestDrains()
+  restartNotes()
   return result.status
 }
 

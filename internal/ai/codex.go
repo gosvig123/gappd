@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // codexDefaultHint prefers Terra at low effort. Codex marks its most capable
@@ -97,8 +98,10 @@ func (codexAgent) complete(ctx context.Context, c cli, selection AgentSelection,
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := c.run(ctx, cwd, args, req.User); err != nil {
-		return nil, err
+	if _, stderr, err := c.run(ctx, cwd, args, req.User); err != nil {
+		// Codex echoes the prompt to stderr; only its own error lines count.
+		reason := outputLines(stderr, func(line string) bool { return strings.HasPrefix(line, "ERROR: ") })
+		return nil, agentFailure(ctx, c.name, reason, err)
 	}
 	return readCodexResult(outputPath)
 }

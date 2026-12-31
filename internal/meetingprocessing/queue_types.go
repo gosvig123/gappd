@@ -1,6 +1,10 @@
 package meetingprocessing
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/gappd-dev/gappd/internal/ai"
+)
 
 type Capability string
 
@@ -41,8 +45,17 @@ func category(err error) ErrorCategory {
 	if errors.As(err, &value) {
 		return value.Category
 	}
-	if errors.Is(err, ErrNoAudio) || errors.Is(err, ErrNoTranscript) {
+	if userAction(err) != nil || errors.Is(err, ErrNoAudio) || errors.Is(err, ErrNoTranscript) {
 		return ErrorDeterministic
 	}
 	return ErrorTransient
+}
+
+// userAction returns the provider failure that only the user can fix, or nil.
+func userAction(err error) *ai.UserActionError {
+	var value *ai.UserActionError
+	if errors.As(err, &value) {
+		return value
+	}
+	return nil
 }

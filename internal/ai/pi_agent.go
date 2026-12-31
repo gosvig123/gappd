@@ -188,7 +188,9 @@ func (piAgent) complete(ctx context.Context, c cli, selection AgentSelection, re
 	}
 	stdout, stderr, err := c.run(ctx, cwd, piArgs(selection, system), req.User)
 	if err != nil {
-		return nil, fmt.Errorf("%w%s", err, errorDetail(stderr, stdout))
+		// Pi warns about a model name it does not list and still tries it.
+		reason := outputLines(stderr, func(line string) bool { return !strings.HasPrefix(line, "Warning: ") })
+		return nil, agentFailure(ctx, c.name, reason, fmt.Errorf("%w%s", err, errorDetail(stderr, stdout)))
 	}
 	if len(schema) > 0 {
 		return jsonFromText(stdout), nil

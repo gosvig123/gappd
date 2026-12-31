@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gappd-dev/gappd/internal/ai"
 	"github.com/gappd-dev/gappd/internal/db"
 	"github.com/gappd-dev/gappd/internal/diarize"
 	"github.com/gappd-dev/gappd/internal/transcribe"
@@ -119,5 +120,29 @@ func TestTransientDrainAttemptsMeetingOnce(t *testing.T) {
 	got := getMeeting(t, store, meeting.ID)
 	if got.ProcessingStatus != db.ProcessingStatusPending {
 		t.Fatalf("status = %q", got.ProcessingStatus)
+	}
+}
+
+func TestStoppedDrainNeverFailsAMeeting(t *testing.T) {
+	store := openTestDB(t)
+	defer store.Close()
+	meeting := createCapturedMeeting(t, store)
+	if _, err := store.Conn.Exec(`UPDATE meetings SET transcript='hello' WHERE id=?`, meeting.ID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	claim, err := store.ClaimNext(ctx, db.QueueStageSummarization, time.Now(), time.Minute, db.ClaimFilter{})
+	if err != nil || claim == nil {
+		t.Fatalf("ClaimNext() = %v, %v", claim, err)
+	}
+	// The model ran out of time just before the Mac went to sleep.
+	notes := &fakeNotes{err: &ai.UserActionError{Message: "too slow", Err: context.DeadlineExceeded}}
+	cancel()
+	result := DrainResult{}
+	if err := (Service{Store: store, Notes: notes}).runClaim(ctx, store, claim, &result); err != nil {
+		t.Fatal(err)
+	}
+	if got := getMeeting(t, store, meeting.ID); got.ProcessingStatus != db.ProcessingStatusPending || result.Requeued != 1 {
+		t.Fatalf("status = %q, result = %+v", got.ProcessingStatus, result)
 	}
 }

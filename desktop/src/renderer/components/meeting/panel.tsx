@@ -8,7 +8,7 @@ import { meetingFailed, meetingHasWork, meetingProgressLabel } from './progress'
 import { Button, EmptyState, ProgressBar, StatusPill, cx } from '../ui'
 import { SpeakerLabels } from './speaker-labels'
 import { TranscriptText, meetingHasSegments, meetingTranscript, meetingTranscriptEmptyText } from './transcript'
-import { artifactNote, statusLabel, type AppView } from '../../lib/app-view'
+import { artifactNote, notesFailed, statusLabel, type AppView } from '../../lib/app-view'
 import { notesAvailability } from '../../lib/setup-steps'
 import { NotesChoicePanel, useNotesChoice } from '../notes-choice'
 import { meetingDurationLabel } from '../../lib/meeting-grouping'
@@ -93,6 +93,7 @@ function PanelContent({ view, meeting, transcript, tab, calendar, seekTo, onSeek
     <>
       {meetingHasWork(meeting) ? <ProgressBar value={null} label={meetingProgressLabel(row)} /> : null}
       {meeting.diarization.state === 'degraded' ? <DiarizationNotice view={view} /> : null}
+      {notesFailed(row) ? <NotesFailedNotice key={`${meeting.id} notes-failed`} view={view} meeting={meeting} /> : null}
       {tab === 'recording' && replayReady(meeting) ? null : people}
       <section className="app-panel-pane" role="tabpanel" id={`app-pane-${tab}`} aria-labelledby={`app-tab-${tab}`} tabIndex={0}>
         {tab === 'summary' ? <SummaryPane view={view} transcript={transcript} /> : null}
@@ -126,7 +127,7 @@ function SummaryPane({ view, transcript }: { view: AppView; transcript: string }
   switch (notesAvailability(view.runtime)) {
     case 'off': return <NotesOffPane view={view} />
     case 'waiting': return <EmptyState><p>Notes are waiting. {view.runtime?.message}</p><Button className="compact-action" onClick={openNotesSettings}>Open notes settings</Button></EmptyState>
-    default: return <EmptyState>No notes yet. Gappd writes notes after the recording ends.</EmptyState>
+    default: return view.selectedMeeting && meetingFailed(view.selectedMeeting) ? <EmptyState>No notes yet.</EmptyState> : <EmptyState>No notes yet. Gappd writes notes after the recording ends.</EmptyState>
   }
 }
 
@@ -145,6 +146,28 @@ function RecordingPane({ meeting, text, people, seekTo, onSeek, currentSec, onTi
   const transcript = text ? <div className="app-reading"><TranscriptText value={text} segments={meetingHasSegments(meeting) ? meeting.segments : []} onSeek={ready ? onSeek : undefined} currentSec={ready ? currentSec : undefined} /></div> : <EmptyState>{meetingTranscriptEmptyText(meeting)}</EmptyState>
   if (ready) return <MeetingReplay key={meeting.id} meeting={meeting} seekTo={seekTo} startSec={currentSec} onTimeChange={onTimeChange} people={people}>{transcript}</MeetingReplay>
   return <div className="app-recording-text"><ReplayNote meeting={meeting} />{transcript}</div>
+}
+
+/** Gappd stopped trying, so the user gets the reason, the setting to change and the retry together. */
+function NotesFailedNotice({ view, meeting }: { view: AppView; meeting: MeetingDetail }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const retry = async () => {
+    setBusy(true)
+    setError('')
+    try { await view.actions.retryNotes(meeting.id) }
+    catch { setError('Could not start the notes again. Try again.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="app-notice" role="status">
+      <span><strong>Notes failed.</strong> {error || (meeting.status.processing.failureMessage ?? 'Gappd could not write notes for this Meeting.')}</span>
+      <span className="app-notice-actions">
+        <Button className="compact-action" onClick={() => view.actions.openSettings('Meeting processing')}>Open notes settings</Button>
+        <Button className="compact-action" disabled={busy} onClick={() => void retry()}>{busy ? 'Retrying…' : 'Try again'}</Button>
+      </span>
+    </div>
+  )
 }
 
 function DiarizationNotice({ view }: { view: AppView }) {

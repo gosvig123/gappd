@@ -58,6 +58,10 @@ function useDashboardActions(setState: SetDashboardState, refs: MeetingRefs, sel
     loadMeeting: (id: string) => { refreshRequest.cancel(); return loadMeeting(id, refs, setState, selectedRequest) },
     clearSelectedMeeting: () => { refreshRequest.cancel(); selectedRequest.cancel(); clearSelectedMeeting(refs, setState) },
     retryDiarization: (id: string) => retryDiarization(id, refs, setState, selectedRequest, refreshRequest),
+    retryNotes: async (id: string) => {
+      await window.gappd.meetings.retryNotes(id)
+      await refreshMeetings(undefined, refs, setState, selectedRequest, refreshRequest)
+    },
     setMeetingLanguage: (id: string, language: string) => setMeetingLanguage(id, language, refs, setState, selectedRequest, refreshRequest),
     deleteMeeting: (id: string) => deleteMeeting(id, refs, setState, selectedRequest, refreshRequest),
     setError: (error: string | null) => setState((current) => ({ ...current, error })),

@@ -1,6 +1,8 @@
 package meetingprocessing
 
 import (
+	"errors"
+
 	"github.com/gappd-dev/gappd/internal/ai"
 	"github.com/gappd-dev/gappd/internal/db"
 	"github.com/gappd-dev/gappd/internal/meetinglang"
@@ -27,6 +29,9 @@ func notesOptions(meeting *db.Meeting) ai.RunOptions {
 func (s Service) failureTransition(err error, transcript *string) meetinglifecycle.Transition {
 	if category(err) == ErrorTransient {
 		return meetinglifecycle.ProcessingRequeued{At: s.now()}
+	}
+	if action := userAction(err); action != nil {
+		err = errors.New(action.Message)
 	}
 	return meetinglifecycle.ProcessingFailed{At: s.now(), Cause: err, Transcript: transcript}
 }

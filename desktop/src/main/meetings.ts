@@ -36,6 +36,12 @@ export async function retryDiarization(id: string): Promise<MeetingDetail> {
   return result.meeting
 }
 
+export async function retryNotes(id: string): Promise<MeetingDetail> {
+  const result = await requestCommand('meetings.retryNotes', { id: String(id) })
+  requestDrains()
+  return result.meeting
+}
+
 /** The new transcript, speaker labels and notes come from the processing queue. */
 export async function setMeetingLanguage(id: string, language: string): Promise<MeetingDetail> {
   const result = await requestCommand('meetings.setLanguage', { id: String(id), language: String(language) })

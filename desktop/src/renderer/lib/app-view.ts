@@ -57,6 +57,8 @@ export type AppActions = {
   openMeeting: (id: string) => void
   closeMeeting: () => void
   retryDiarization: (id: string) => Promise<void>
+  /** Puts a Meeting whose notes failed back in the queue. */
+  retryNotes: (id: string) => Promise<void>
   /** Transcribes a saved Meeting again in another language; speaker labels and notes follow. */
   setMeetingLanguage: (id: string, language: string) => Promise<void>
   meetingUpdated: (meeting: MeetingDetail) => void
@@ -98,12 +100,19 @@ export function eventTimeRange(event: CalendarEventSummary): string {
 
 const COMPLETE_ARTIFACTS = 'Notes and transcript available'
 
+/** Notes failed on a Meeting that has a transcript, so they can be tried again. */
+export function notesFailed(meeting: Pick<MeetingListItem, 'status' | 'hasTranscript'>): boolean {
+  return meeting.hasTranscript && meeting.status.capture.state !== 'failed' && meeting.status.processing.state === 'failed'
+}
+
 /** One line describing what a Meeting has produced so far. */
 export function artifactLine(meeting: MeetingListItem): string {
   if (meeting.status.state === 'recording') return 'Recording now · transcript follows after stop'
   if (meeting.status.processing.state === 'processing' && !meeting.hasTranscript) return 'Transcribing audio locally…'
   if (meeting.status.processing.state === 'processing' && !meeting.hasSummary) return 'Creating summary…'
   if (meeting.status.processing.state === 'processing') return 'Finalizing notes…'
+  // The Meeting itself says why, next to its retry.
+  if (notesFailed(meeting)) return 'Notes failed'
   if (meeting.status.state === 'failed') return meeting.status.processing.failureMessage ?? meeting.status.capture.failureMessage ?? 'Recording failed'
   if (meeting.status.state === 'pending') return meeting.hasTranscript ? 'Notes waiting' : 'Audio captured · waiting to process'
   if (meeting.hasSummary && meeting.hasTranscript) return COMPLETE_ARTIFACTS

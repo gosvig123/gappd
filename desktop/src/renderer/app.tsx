@@ -81,6 +81,7 @@ function useAppActions(input: ActionInputs): AppActions {
     openMeeting: (id) => void dashboard.actions.loadMeeting(id),
     closeMeeting: dashboard.actions.clearSelectedMeeting,
     retryDiarization: dashboard.actions.retryDiarization,
+    retryNotes: dashboard.actions.retryNotes,
     setMeetingLanguage: dashboard.actions.setMeetingLanguage,
     meetingUpdated: (meeting) => dashboard.actions.updateMeeting(meeting),
     deleteMeeting: dashboard.actions.deleteMeeting,

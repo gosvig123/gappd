@@ -26,6 +26,7 @@ export type AppCommandInput = {
   'meetings.search': MeetingSearchInput
   'meetings.show': MeetingShowInput
   'meetings.retryDiarization': MeetingShowInput
+  'meetings.retryNotes': MeetingShowInput
   'meetings.setCalendarTitle': SetCalendarTitleInput
   'meetings.setLanguage': MeetingLanguageInput
   'meetings.delete': MeetingDeleteInput
@@ -66,6 +67,7 @@ export type AppCommandOutput = {
   'meetings.search': MeetingSearchResponse
   'meetings.show': MeetingResponse
   'meetings.retryDiarization': MeetingResponse
+  'meetings.retryNotes': MeetingResponse
   'meetings.setCalendarTitle': MeetingResponse
   'meetings.setLanguage': MeetingResponse
   'meetings.delete': MeetingDeleteResponse
@@ -114,6 +116,7 @@ export const APP_COMMANDS = {
   'meetings.search': { mode: 'request', args: (input: MeetingSearchInput) => ['app', 'meetings', 'search', '--query', String(input.query), '--json'], env: [], terminal: [] },
   'meetings.show': { mode: 'request', args: (input: MeetingShowInput) => ['app', 'meetings', 'show', String(input.id), '--json'], env: [], terminal: [] },
   'meetings.retryDiarization': { mode: 'request', args: (input: MeetingShowInput) => ['app', 'meetings', 'retry-diarization', String(input.id), '--json'], env: [], terminal: [] },
+  'meetings.retryNotes': { mode: 'request', args: (input: MeetingShowInput) => ['app', 'meetings', 'retry-notes', String(input.id), '--json'], env: [], terminal: [] },
   'meetings.setCalendarTitle': { mode: 'request', args: (input: SetCalendarTitleInput) => ['app', 'meetings', 'set-calendar-title', String(input.id), ...(input.title === undefined ? [] : ['--title', String(input.title)]), ...(input.fallback === undefined ? [] : ['--fallback', String(input.fallback)]), '--json'], env: [], terminal: [] },
   'meetings.setLanguage': { mode: 'request', args: (input: MeetingLanguageInput) => ['app', 'meetings', 'set-language', String(input.id), '--language', String(input.language), '--json'], env: [], terminal: [] },
   'meetings.delete': { mode: 'request', args: (input: MeetingDeleteInput) => ['app', 'meetings', 'delete', String(input.id), '--json'], env: [], terminal: [] },

@@ -84,10 +84,10 @@ func (claudeCodeAgent) complete(ctx context.Context, c cli, selection AgentSelec
 	stdout, _, runErr := c.run(ctx, cwd, args, req.User)
 	message, parseErr := claudeResult(stdout)
 	if message != nil && (message.IsError || message.Subtype != "success") {
-		return nil, fmt.Errorf("Claude Code completion failed (%s)%s", message.Subtype, errorDetail([]byte(message.Result)))
+		return nil, agentFailure(ctx, c.name, message.Result, fmt.Errorf("Claude Code completion failed (%s)%s", message.Subtype, errorDetail([]byte(message.Result))))
 	}
 	if runErr != nil {
-		return nil, runErr
+		return nil, agentFailure(ctx, c.name, "", runErr)
 	}
 	if parseErr != nil {
 		return nil, parseErr

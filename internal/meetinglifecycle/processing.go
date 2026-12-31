@@ -1,6 +1,7 @@
 package meetinglifecycle
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -132,4 +133,22 @@ func sameCompletion(a, b *db.Meeting) bool {
 
 func samePointers(a, b *string) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// RetryNotes puts a Meeting whose notes failed back in the queue. It does not
+// apply to a Meeting without a transcript, which failed before notes.
+func (w Module) RetryNotes(ctx context.Context, id string, at time.Time) (Result, error) {
+	result, err := w.store.Conn.ExecContext(ctx, `UPDATE meetings SET processing_status=?,processing_status_updated_at=?,
+		processing_failure_message=NULL,processing_claim_token=NULL,processing_claim_expires_at=NULL
+		WHERE id=? AND capture_status=? AND processing_status=? AND NULLIF(trim(transcript),'') IS NOT NULL`,
+		db.ProcessingStatusPending, timestamp(at), id, db.CaptureStatusCaptured, db.ProcessingStatusFailed)
+	if err != nil {
+		return Result{}, fmt.Errorf("retry notes of meeting %s: %w", id, err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return Result{}, err
+	}
+	meeting, err := w.store.GetMeeting(id)
+	return Result{Meeting: meeting, Applied: rows > 0}, err
 }

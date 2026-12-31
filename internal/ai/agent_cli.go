@@ -23,8 +23,11 @@ const (
 )
 
 var (
-	agentProbeTimeout      = 15 * time.Second
-	agentCompletionTimeout = 20 * time.Minute
+	agentProbeTimeout = 15 * time.Second
+	// One call, not the whole Meeting. Measured whole Meetings take under a minute with a fast
+	// model, and the slowest single call that still gave notes took 6.7 minutes. Calls that ran
+	// past 10 minutes were not seen to finish, so a longer wait only delays the message.
+	agentCompletionTimeout = 10 * time.Minute
 	agentKillGrace         = 2 * time.Second
 )
 
@@ -65,7 +68,8 @@ func (c cli) run(ctx context.Context, dir string, args []string, prompt string) 
 	cmd := c.command(dir, args...)
 	cmd.Stdin = strings.NewReader(prompt)
 	stdout := cappedWriter{remaining: agentResultLimit + 1}
-	stderr := cappedWriter{remaining: agentCaptureLimit}
+	// The reason of a failure comes last, and Codex echoes the whole prompt before it.
+	stderr := tailWriter{limit: agentCaptureLimit}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := startAndWait(ctx, cmd); err != nil {
 		return stdout.bytes(), stderr.bytes(), fmt.Errorf("%s completion failed: %w", c.name, err)
@@ -241,6 +245,29 @@ func validateExecutable(name, path string) error {
 		return fmt.Errorf("%s executable %s is not an executable file", name, path)
 	}
 	return nil
+}
+
+// tailWriter keeps the last limit bytes, with a lock for the same reason as cappedWriter.
+type tailWriter struct {
+	mu    sync.Mutex
+	data  []byte
+	limit int
+}
+
+func (w *tailWriter) bytes() []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return bytes.Clone(w.data)
+}
+
+func (w *tailWriter) Write(data []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.data = append(w.data, data...)
+	if extra := len(w.data) - w.limit; extra > 0 {
+		w.data = append(w.data[:0], w.data[extra:]...)
+	}
+	return len(data), nil
 }
 
 // cappedWriter keeps the first output. A process that left the agent's group can still write after

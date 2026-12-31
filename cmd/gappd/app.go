@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	notesRetryUnavailableMessage           = "notes retry is available only for a meeting whose notes failed"
 	speakerLabelingRetryUnavailableMessage = "speaker labeling retry is not available for this meeting"
 	speakerLabelingRetryBusyMessage        = "speaker labeling retry is available after meeting processing finishes"
 )
@@ -56,7 +57,7 @@ func appDevicesCmd() *cobra.Command {
 
 func appMeetingsCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "meetings", Short: "Machine-readable meeting access"}
-	cmd.AddCommand(appAgendaCmd(), appVoiceTargetsCmd(), appRecognizeSpeakersCmd(), appMeetingTimesCmd(), appPeopleCmd(), appUpdatePersonCmd(), appMergePeopleCmd(), appPersonActionItemsCmd(), appMeetingActionItemsCmd(), appPersonFactsCmd(), appExtractPersonFactsCmd(), appHidePersonFactCmd(), appQueuePersonFactsCmd(), appPersonSummaryCmd(), appImportPeopleCmd(), appAssignSpeakerCmd(), appSpeakerClipCmd(), appVideoAssetCmd(), appCompactStorageCmd(), appMeetingsListCmd(), appMeetingsSearchCmd(), appMeetingsShowCmd(), appMeetingsRetryDiarizationCmd(), appMeetingsSetCalendarTitleCmd(), appMeetingsDeleteCmd(), appMeetingsSetLanguageCmd())
+	cmd.AddCommand(appAgendaCmd(), appVoiceTargetsCmd(), appRecognizeSpeakersCmd(), appMeetingTimesCmd(), appPeopleCmd(), appUpdatePersonCmd(), appMergePeopleCmd(), appPersonActionItemsCmd(), appMeetingActionItemsCmd(), appPersonFactsCmd(), appExtractPersonFactsCmd(), appHidePersonFactCmd(), appQueuePersonFactsCmd(), appPersonSummaryCmd(), appImportPeopleCmd(), appAssignSpeakerCmd(), appSpeakerClipCmd(), appVideoAssetCmd(), appCompactStorageCmd(), appMeetingsListCmd(), appMeetingsSearchCmd(), appMeetingsShowCmd(), appMeetingsRetryDiarizationCmd(), appMeetingsRetryNotesCmd(), appMeetingsSetCalendarTitleCmd(), appMeetingsDeleteCmd(), appMeetingsSetLanguageCmd())
 	return cmd
 }
 
@@ -194,6 +195,24 @@ func appMeetingsSetCalendarTitleCmd() *cobra.Command {
 	cmd.Flags().StringVar(&title, "title", "", "Calendar event title; empty unlinks the event")
 	cmd.Flags().StringVar(&fallback, "fallback", "", "Title after unlinking when the Meeting has no AI title")
 	return cmd
+}
+
+func appMeetingsRetryNotesCmd() *cobra.Command {
+	return meetingJSONCommand("retry-notes [meeting-id]", cobra.ExactArgs(1), func(args []string) error {
+		_, store, err := loadStore()
+		if err != nil {
+			return err
+		}
+		defer store.Close()
+		result, err := meetinglifecycle.New(store).RetryNotes(cmdContext(), args[0], time.Now())
+		if errors.Is(err, sql.ErrNoRows) || err == nil && !result.Applied {
+			return errors.New(notesRetryUnavailableMessage)
+		}
+		if err != nil {
+			return err
+		}
+		return writeAppMeeting(store, args[0])
+	})
 }
 
 func appMeetingsRetryDiarizationCmd() *cobra.Command {

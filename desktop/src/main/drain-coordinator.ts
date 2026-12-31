@@ -133,6 +133,12 @@ export function requestDrains(): void {
   requestReadyDrains(managedRuntime.status())
 }
 
+/** After a new notes provider or model: running notes still use the old one, so they start again. */
+export function restartNotes(): void {
+  for (const running of [flight, ...notesFlights]) if (running?.capability === 'summarization') running.controller.abort()
+  requestDrains()
+}
+
 /** For changes that can rename speakers in other Meetings without other processing work. */
 export function requestSpeakerRecognition(): void {
   requestDrain('speakers')

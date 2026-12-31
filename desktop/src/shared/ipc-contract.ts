@@ -49,6 +49,7 @@ export type IpcInvokeContract = {
     search: OperationSpec<[query: string], string[]>
     show: OperationSpec<[id: string], MeetingDetail>
     retryDiarization: OperationSpec<[id: string], MeetingDetail>
+    retryNotes: OperationSpec<[id: string], MeetingDetail>
     setLanguage: OperationSpec<[id: string, language: string], MeetingDetail>
     delete: OperationSpec<[id: string], MeetingDeleteResponse>
     people: OperationSpec<[], SavedPerson[]>
@@ -167,7 +168,7 @@ export const IPC_OPERATIONS = {
     setTheme: 'system:setTheme',
   },
   meetings: {
-    list: 'meetings:list', search: 'meetings:search', show: 'meetings:show', retryDiarization: 'meetings:retryDiarization', setLanguage: 'meetings:setLanguage', delete: 'meetings:delete',
+    list: 'meetings:list', search: 'meetings:search', show: 'meetings:show', retryDiarization: 'meetings:retryDiarization', retryNotes: 'meetings:retryNotes', setLanguage: 'meetings:setLanguage', delete: 'meetings:delete',
     people: 'meetings:people', updatePerson: 'meetings:updatePerson', mergePeople: 'meetings:mergePeople', personActionItems: 'meetings:personActionItems', actionItems: 'meetings:actionItems', personFacts: 'meetings:personFacts', hidePersonFact: 'meetings:hidePersonFact', queuePersonFacts: 'meetings:queuePersonFacts', personSummary: 'meetings:personSummary', importGoogleContacts: 'meetings:importGoogleContacts', assignSpeaker: 'meetings:assignSpeaker', speakerClip: 'meetings:speakerClip',
     participantContext: 'meetings:participantContext', calendarLinks: 'meetings:calendarLinks', linkCalendar: 'meetings:linkCalendar',
     exportRecording: 'meetings:exportRecording',
