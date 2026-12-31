@@ -1,10 +1,9 @@
-import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import { AI_APPS, type AIAppId, type AIAppState, type AIAppStatus } from '../shared/ai-apps'
 import { findAgents } from './ai-provider'
+import { runCliCommand } from './cli-command'
 import { childEnv, resolveGappdBinary } from './native-runtime'
 import { selectedFixtureBackendEnv } from './selected-fixture-profile'
 
@@ -12,9 +11,9 @@ import { selectedFixtureBackendEnv } from './selected-fixture-profile'
 // Claude Code and Codex change their own config through their `mcp` commands; Claude Desktop has
 // no command, so Gappd edits its JSON config and keeps every other entry.
 
-const run = promisify(execFile)
 const SERVER = 'gappd'
 const CLI_TIMEOUT_MS = 20_000
+const RESTORE_QUIT_GRACE_MS = 2_000
 
 type JsonObject = Record<string, unknown>
 type Clis = { claude?: string; codex?: string }
@@ -39,12 +38,13 @@ export async function connectAIApp(id: AIAppId): Promise<AIAppStatus[]> {
   } else if (id === 'claude_code') {
     const claude = required(clis.claude, 'Claude Code')
     // `claude mcp add` refuses a name that exists, so an update removes the old entry first.
-    const previous = objectAt(readJson(claudeCodeConfig()), 'mcpServers')[SERVER]
-    if (previous !== undefined) await cli(claude, ['mcp', 'remove', SERVER, '--scope', 'user'])
+    const previous = claudeCodeEntry()
     try {
+      if (previous !== undefined) await cli(claude, ['mcp', 'remove', SERVER, '--scope', 'user'])
       await cli(claude, ['mcp', 'add', '--scope', 'user', SERVER, ...env.flatMap((pair) => ['-e', pair]), '--', server.command, ...server.args])
     } catch (error) {
-      if (previous !== undefined) await cli(claude, ['mcp', 'add-json', '--scope', 'user', SERVER, JSON.stringify(previous)]).catch(() => undefined)
+      // A stopped remove can have done its work too. Quit gives this command a moment, or the old entry is lost.
+      if (previous !== undefined && claudeCodeEntry() === undefined) await cli(claude, ['mcp', 'add-json', '--scope', 'user', SERVER, JSON.stringify(previous)], RESTORE_QUIT_GRACE_MS).catch(() => undefined)
       throw error
     }
   } else {
@@ -75,7 +75,7 @@ async function stateOf(id: AIAppId, clis: Clis): Promise<AIAppState> {
   }
   if (id === 'claude_code') {
     if (!clis.claude) return 'missing'
-    return serverState(objectAt(readJson(claudeCodeConfig()), 'mcpServers')[SERVER])
+    return serverState(claudeCodeEntry())
   }
   if (!clis.codex) return 'missing'
   const output = await cli(clis.codex, ['mcp', 'get', SERVER, '--json']).catch((error) => {
@@ -120,6 +120,10 @@ function claudeCodeConfig(): string {
   return path.join(directory, '.claude.json')
 }
 
+function claudeCodeEntry(): unknown {
+  return objectAt(readJson(claudeCodeConfig()), 'mcpServers')[SERVER]
+}
+
 function claudeDesktopConfig(): string {
   return path.join(configHome(), 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
 }
@@ -129,17 +133,16 @@ function claudeDesktopInstalled(): boolean {
   return apps.some((app) => fs.existsSync(app)) || fs.existsSync(path.dirname(claudeDesktopConfig()))
 }
 
-async function cli(executable: string, args: string[]): Promise<string> {
+async function cli(executable: string, args: string[], quitGraceMs?: number): Promise<string> {
   try {
     const env = childEnv({ HOME: configHome() })
     if (selectedFixtureBackendEnv().HOME) {
       delete env.CODEX_HOME
       delete env.CLAUDE_CONFIG_DIR
     }
-    const { stdout } = await run(executable, args, { env, timeout: CLI_TIMEOUT_MS })
-    return stdout
+    return await runCliCommand(executable, args, { env, timeoutMs: CLI_TIMEOUT_MS, quitGraceMs })
   } catch (error) {
-    const detail = (error as { stderr?: string }).stderr?.trim() || (error instanceof Error ? error.message : String(error))
+    const detail = error instanceof Error ? error.message : String(error)
     throw new Error(`${path.basename(executable)} ${args.slice(0, 2).join(' ')} failed: ${detail}. Try again, or run it in Terminal to see the cause.`)
   }
 }

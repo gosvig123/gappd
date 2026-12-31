@@ -3,6 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, nativeTheme, powerMonitor, protocol } from 'electron'
 import { stopAgentCommands } from './app-protocol'
+import { stopCliCommands } from './cli-command'
 import { registerIpc } from './ipc'
 import { registerMeetingMedia } from './meeting-media'
 import { onMeetingProcessingFinished, pauseDrains, resumeDrains, startDrainCoordinator, stopDrainCoordinator } from './drain-coordinator'
@@ -159,7 +160,9 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   if (shutdownStarted) return
   shutdownStarted = true
-  void shutdown().finally(() => setImmediate(quitAfterShutdown))
+  // Beside the shutdown, so its steps do not add up with this and a failed one does not skip it.
+  const cliCommandsStopped = stopCliCommands()
+  void shutdown().finally(() => cliCommandsStopped).finally(() => setImmediate(quitAfterShutdown))
 })
 
 function quitAfterShutdown(): void {
