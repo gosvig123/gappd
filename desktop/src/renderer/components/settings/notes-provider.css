@@ -149,7 +149,7 @@
 .notes-change-bar > svg { inline-size: 1.1rem; block-size: 1.1rem; color: var(--color-accent); }
 
 @container settings-dialog (max-width: 40rem) {
-  .notes-problem, .notes-change-bar { grid-template-columns: 1.1rem minmax(0, 1fr); }
+  .notes-problem, .notes-change-bar { grid-auto-flow: row; grid-template-columns: 1.1rem minmax(0, 1fr); }
   .notes-model .status-pill { grid-column: 2; justify-self: start; }
   .notes-problem .ui-button, .notes-change-bar .ui-button { grid-column: 2; justify-self: start; }
 }

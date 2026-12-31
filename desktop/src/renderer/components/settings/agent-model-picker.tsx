@@ -21,7 +21,7 @@ export function AgentModelPicker({ catalog, model, effort, savedModel, savedEffo
   const [showAll, setShowAll] = useState(false)
   const choices = agentModelChoices(catalog, savedModel)
   const shown = showAll ? choices : choices.filter((choice, index) => index < SHORT_LIST || choice.value === model)
-  const efforts = agentEffortChoices(catalog, model, savedEffort)
+  const efforts = agentEffortChoices(catalog, model, model === savedModel ? savedEffort : '')
   const selected = catalog.models.find((option) => option.id === model)
   return (
     <>
